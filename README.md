@@ -4,21 +4,26 @@
 
 Live at **[bookfriends.com.br](https://bookfriends.com.br)** · English · Português · Español · [the project's own page](https://bookfriends.com.br/about)
 
-![BookFriends on a phone: the bookshelf, the reader, paragraph comments with a spoiler and an @mention, and a book page with ratings](docs/screenshots/phones.png)
+![BookFriends on a phone with shelf filters, a highlighted passage and reactions, a reading club plan and personal reading goals](docs/screenshots/community.png)
 
 ## What it does
 
 **Reading**
 - A Wuxiaworld-style reader for EPUB books: dark, light and sepia themes, six fonts, adjustable text size and line spacing.
-- Your place is saved down to the paragraph. Swipe (or press ← →) to change chapters.
+- Your place is saved down to the paragraph. **My bookmarks** lists active books by recent activity. Tap a cover there to resume, or swipe (← →) in the reader to change chapters.
+- Search the shelf by title, author or series. Combine filters with a search, even on a previously saved offline shelf. Opening a book moves it from **Want to read** to **Reading now**. Favorites stay on your list across reading states.
+- Select text to highlight a passage and add a private note. The paragraph bubble also lets you highlight the whole paragraph. Open **My highlights** to filter by book, revisit, edit or delete. Highlights and notes need a connection and stay out of the offline chapter cache.
 - Search inside a book, accent-insensitive ("joao" finds "João").
 - Reads offline: the next chapters are saved on the phone automatically. Installable as an app.
 - Light on mobile data: small covers and compressed pages, about 150 KB for a first visit.
 
 **Together**
-- Comments on any paragraph (a small count bubble after its last word) or on the whole chapter, with replies, likes, @mentions and a spoiler blur.
+- Comment on any paragraph or chapter, reply, like, react with an emoji, @mention a reader or blur a spoiler. The conversation opens with the original passage and survives sign-in.
+- Share a direct link to a paragraph of a public book. Following the link keeps your place in the book.
 - Phone notifications when a friend replies to you or mentions you.
-- See where each friend is in a book, on the shelf and in the reader.
+- The **Friends** tab shows active books and chapters. Profiles show favorites, star ratings and statistics for public books. Control sharing of current chapters and weekly completions in **Settings → Privacy**.
+- Organize a **Reading club** plan for a public book, choose the first and last chapters, invite readers and discuss the final chapter together. Each book has one plan per week. Joining shows your name to the group. The organizer and site owner can edit a plan. Changing the range resets weekly completions.
+- Set private monthly and annual book targets in **My profile**. They repeat each period. Each book counts once, using the date you marked it finished. Editing a rating keeps that date. Finishing a weekly plan only completes that plan.
 - Finished books, 1–5 star ratings and reviews; reviews stay hidden until you finish the book yourself.
 - Book requests with "me too" votes.
 - "What's new" on the bookshelf: friends' comments, ratings, requests and new books, without spoilers (comments from chapters you haven't reached show without their text).
@@ -27,6 +32,8 @@ Live at **[bookfriends.com.br](https://bookfriends.com.br)** · English · Portu
 **For the owner**
 - Upload EPUBs, keep books private or public, and edit a book's title, author, series, description and cover.
 - Nightly backups, plus an off-site copy on a home Windows PC that one pasted command sets up. The Users page shows whether it's working, and GitHub emails you if the site goes down or the backups stop.
+
+Chapter percentages use the chapter number in the table of contents divided by the total number of chapters. Marking a book as finished removes it from **Pick up where you left off** and **Reading now**. Undoing that choice restores the saved bookmark.
 
 The site speaks English, Brazilian Portuguese and Spanish, picked from the browser's language and switchable at the bottom of every page.
 
@@ -46,7 +53,7 @@ Node.js and Express with server-rendered EJS pages; SQLite through better-sqlite
 
 ```
 server.js           app setup, middleware order, routers
-src/                one folder per area: auth, books, comments, friends, requests, push, offline, backup, i18n, db, about
+src/                one folder per area: auth, books, highlights, comments, club, friends, requests, push, offline, backup, i18n, db, about
 views/              EJS pages and partials
 public/             reader.js (the reading page), push.js, sw.js, app.css, icons
 test/               node --test suites (npm test)
@@ -65,10 +72,14 @@ npm start              # http://localhost:3000
 Register with the exact `OWNER_EMAIL` address to get the owner account, then use **Upload** to add an `.epub`. New books start private; **Manage → Make public** on the shelf shares them.
 
 ```sh
-npm test         # unit tests (EPUB parsing against the Dracula fixture, search, mentions, push, ...)
+npm test         # unit and HTTP tests (EPUB parsing against the Dracula fixture, search, mentions, push, ...)
 npm run lint
 npm run e2e      # browser tests on a throwaway server (first: npx playwright-core install chromium-headless-shell)
 ```
+
+Use `npm run e2e -- community` to run the browser scenarios for personal shelves, highlights, profiles and shared reading. The test suites use disposable databases.
+
+Tables for lists, highlights, reactions, goals and club plans are added automatically at startup. Existing bookmarks and completion records carry over. The shared calendar uses Monday through Sunday in `America/Sao_Paulo`. Set `BOOKFRIENDS_TZ` to another IANA time zone to change the group's calendar and goal boundaries.
 
 ## Deploy on a small server
 

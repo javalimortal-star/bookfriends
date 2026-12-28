@@ -39,8 +39,11 @@ app.use(express.urlencoded({ extended: false }));
 app.use(express.json());
 // Templates fingerprint static assets as ?v=<content hash>, so production can
 // cache them long-term and a deploy still busts the cache (new hash, new URL).
-const fingerprinted = ['css/app.css', 'css/about.css', 'js/reader.js', 'js/push.js', 'js/about.js', 'logo.webp', 'og-image.jpg',
-  ...fs.readdirSync(path.join(__dirname, 'public', 'img', 'about')).sort().map((name) => `img/about/${name}`)];
+const fingerprinted = [
+  'css/app.css', 'css/about.css', 'js/reader.js', 'js/share.js', 'js/shelf.js', 'js/lists.js',
+  'js/highlights.js', 'js/push.js', 'js/about.js', 'logo.webp', 'og-image.jpg',
+  ...fs.readdirSync(path.join(__dirname, 'public', 'img', 'about')).sort().map((name) => `img/about/${name}`),
+];
 const assetHash = crypto.createHash('md5');
 for (const file of fingerprinted) assetHash.update(fs.readFileSync(path.join(__dirname, 'public', file)));
 app.locals.assetVersion = assetHash.digest('hex').slice(0, 10);
@@ -51,6 +54,8 @@ app.locals.displayName = require('./src/users').displayName;
 // Covers are cached for 30 days as immutable: the URL changes with each edit,
 // and once more when the small version replaces the original.
 app.locals.coverUrl = (book) => `/media/book/${book.id}/cover?v=${book.updated_at || book.created_at}${book.cover_thumb ? 't' : ''}`;
+// Progress follows the current chapter (one-based), as on the original shelf.
+app.locals.percent = (count, total) => total > 0 ? Math.min(100, Math.round(100 * count / total)) : 0;
 // "★★★★☆" for a 1-5 rating (averages rounded to the nearest star)
 app.locals.stars = (n) => '★'.repeat(Math.round(n)) + '☆'.repeat(5 - Math.round(n));
 // /sw.js before express.static: it needs no-cache, never the 30-day caching
@@ -97,6 +102,9 @@ app.use(require('./src/auth/google'));
 app.use(require('./src/backup/routes'));
 app.use(require('./src/media/routes'));
 app.use(require('./src/comments/routes'));
+app.use(require('./src/highlights/routes'));
+app.use(require('./src/friends/routes'));
+app.use(require('./src/club/routes'));
 app.use(require('./src/requests/routes'));
 app.use(require('./src/push/routes'));
 app.use(require('./src/about/routes'));

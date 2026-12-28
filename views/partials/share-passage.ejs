@@ -1,0 +1,8 @@
+<% if (book.visibility === 'public') { %>
+  <button id="<%= id %>" type="button" class="passage-action" data-share
+    data-text="<%= t('Read this passage from {title}', { title: book.title }) %>"
+    data-copied="<%= t('Link copied!') %>" data-prompt="<%= t('Copy this link:') %>">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4m0-11-6.8 4"/></svg>
+    <span aria-live="polite"><%= t('Share passage') %></span>
+  </button>
+<% } %>

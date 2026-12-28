@@ -1,0 +1,63 @@
+<%- include('partials/head') %>
+<article class="profile" data-profile="/readers/<%= reader.id %>">
+  <header class="profile-head">
+    <span class="comment-avatar avatar-<%= reader.tone %>" aria-hidden="true"><%= reader.initial %></span>
+    <div>
+      <p class="hero-kicker"><%= reader.own ? t('My profile') : t('Reader profile') %></p>
+      <h1><%= reader.name %></h1>
+    </div>
+    <% if (reader.own) { %>
+      <nav class="profile-links">
+        <a href="/highlights"><%= t('My highlights') %></a>
+        <a href="/settings"><%= t('Settings') %></a>
+      </nav>
+    <% } %>
+  </header>
+  <dl class="profile-stats">
+    <div><dt><%= t('Books read') %></dt><dd data-stat="finished"><%= reader.finished.length %></dd></div>
+    <div><dt><%= t('Favorites') %></dt><dd data-stat="favorites"><%= reader.favorites.length %></dd></div>
+    <div><dt><%= t('Ratings') %></dt><dd data-stat="ratings"><%= reader.ratings.length %></dd></div>
+  </dl>
+  <% if (reader.own) { %>
+    <p class="hint"><%= t('Friends can see your favorites and ratings for public books. You choose who sees your progress in Settings.') %></p>
+  <% } %>
+  <% if (goals) { %><%- include('partials/goals') %><% } %>
+  <% const groups = [
+    { key: 'reading', label: t('Reading now'), books: reader.reading },
+    { key: 'favorites', label: t('Favorites'), books: reader.favorites },
+    { key: 'ratings', label: t('Ratings'), books: reader.ratings }
+  ]; %>
+  <% for (const group of groups) {
+    if (!group.books.length) continue;
+  %>
+    <section class="profile-group" data-profile-list="<%= group.key %>">
+      <h2 class="section-title"><%= group.label %></h2>
+      <div class="profile-books">
+        <% for (const b of group.books) { %>
+          <a class="profile-book" href="/book/<%= b.slug %>">
+            <% if (b.cover_path) { %>
+              <img alt="" loading="lazy" src="<%= coverUrl(b) %>">
+            <% } else { %><span class="profile-blank book-cover-placeholder" aria-hidden="true"><%= b.title.charAt(0) %></span><% } %>
+            <span class="profile-book-copy">
+              <strong><%= b.title %></strong>
+              <% if (b.author) { %><span class="hint"><%= b.author %></span><% } %>
+              <% if (b.visibility === 'private') { %><span class="hint"><%= t('Private') %></span><% } %>
+              <% if (group.key === 'ratings') { %>
+                <span class="stars" aria-label="<%= t.n('{count} star', '{count} stars', b.stars) %>"><%= stars(b.stars) %></span>
+              <% } else if (group.key === 'reading') { %>
+                <span class="profile-pct"><%= t('ch. {n}/{total}', { n: b.chapter_idx + 1, total: b.total }) %> · <%= percent(b.chapter_idx + 1, b.total) %>%</span>
+              <% } %>
+            </span>
+          </a>
+        <% } %>
+      </div>
+    </section>
+  <% } %>
+  <% if (groups.every(group => !group.books.length)) { %>
+    <div class="empty-shelf">
+      <p><%= reader.own ? t('Your books and ratings will appear here as you read.') : t('No books to show yet.') %></p>
+      <a href="/#library"><%= t('Open the library') %> →</a>
+    </div>
+  <% } %>
+</article>
+<%- include('partials/footer') %>

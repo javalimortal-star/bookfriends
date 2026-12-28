@@ -14,13 +14,14 @@ function sourceFiles(dir, ext) {
   });
 }
 
-// Every t('…') key in the templates, the server code and reader.js.
+// Every t('…') key in the templates, the server code and the reader scripts.
 const used = new Set();
 for (const file of [
   ...sourceFiles(path.join(ROOT, 'views'), '.ejs'),
   ...sourceFiles(path.join(ROOT, 'src'), '.js'),
   path.join(ROOT, 'server.js'),
   path.join(ROOT, 'public', 'js', 'reader.js'),
+  path.join(ROOT, 'public', 'js', 'highlights.js'),
 ]) {
   for (const key of keysIn(fs.readFileSync(file, 'utf8'))) used.add(key);
 }

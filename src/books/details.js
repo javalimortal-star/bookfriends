@@ -9,6 +9,8 @@ const bookmarks = require('./bookmarks');
 const ratings = require('./ratings');
 const friends = require('../friends/service');
 const covers = require('./covers');
+const library = require('./library');
+const { currentPlan } = require('../club/service');
 
 // The book page (cover, description, ratings, finished) and the owner's
 // "Edit details" form. Mounted before src/books/routes.js, whose
@@ -47,11 +49,26 @@ router.get('/book/:slug', (req, res) => {
     book,
     chapterTotal: books.chapterCount(book.id),
     mark,
+    plan: currentPlan(req.user, book),
+    lists: library.listsFor(req.user?.id, book.id).get(book.id) || [],
     markTitle: mark ? books.chapterTitle(book.id, mark.chapter_idx) : null,
     ratings: ratings.forBook(book.id),
     mine: req.user ? ratings.mine(req.user.id, book.id) : null,
     friends: friends.friendsProgress(req.user, { bookId: book.id }),
   });
+});
+
+router.post('/book/:slug/list', requireAuth, (req, res) => {
+  const book = bookFromSlug(req, res);
+  if (!book) return;
+  const { list, value } = req.body;
+  if (!['want', 'favorites'].includes(list) || !['1', '0'].includes(value)) return res.sendStatus(400);
+  library.setList(req.user.id, book.id, list, value === '1');
+  if (req.get('accept') === 'application/json') {
+    const lists = library.listsFor(req.user.id, book.id).get(book.id) || [];
+    return res.json({ selected: lists.includes(list) });
+  }
+  res.redirect(`/book/${book.slug}`);
 });
 
 router.post('/book/:slug/finish', requireAuth, (req, res) => {

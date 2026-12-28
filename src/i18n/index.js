@@ -40,8 +40,9 @@ function keysIn(source) {
   return keys;
 }
 
-// reader.js gets only the strings it uses, scanned once at boot.
-const clientKeys = [...keysIn(fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'reader.js'), 'utf8'))];
+// Only the strings used in the reader and highlights scripts, scanned once at boot.
+const clientKeys = keysIn(['reader.js', 'highlights.js'].map(file =>
+  fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', file), 'utf8')).join('\n'));
 const clientStrings = {};
 for (const code of CODES) {
   const strings = {};

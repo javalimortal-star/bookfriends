@@ -50,6 +50,10 @@ self.addEventListener('install', function (event) {
       OFFLINE_URL,
       '/css/app.css?v=' + ASSET_VERSION,
       '/js/reader.js?v=' + ASSET_VERSION,
+      '/js/share.js?v=' + ASSET_VERSION,
+      '/js/shelf.js?v=' + ASSET_VERSION,
+      '/js/lists.js?v=' + ASSET_VERSION,
+      '/js/highlights.js?v=' + ASSET_VERSION,
       ICON + '?v=' + ASSET_VERSION,
       '/logo.webp?v=' + ASSET_VERSION,
     ].map(function (url) { return cache.add(url).catch(noop); }));

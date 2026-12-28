@@ -2,22 +2,14 @@ const express = require('express');
 const { requireAuth, canViewBook } = require('../auth/middleware');
 const { commentLimiter } = require('../rate-limit');
 const comments = require('./service');
+const reactions = require('./reactions');
 const notifications = require('./notifications');
 const { findMentions, suggest } = require('./mentions');
 const books = require('../books/service');
+const { loadViewableChapter } = require('../books/access');
 const { displayName } = require('../users');
 
 const router = express.Router();
-
-function loadViewableChapter(req, res) {
-  const chapter = books.getChapterById(Number(req.params.chapterId));
-  const book = chapter && books.getBookById(chapter.book_id);
-  if (!canViewBook(book, req.user)) {
-    res.status(404).json({ error: 'not found' });
-    return null;
-  }
-  return { chapter, book };
-}
 
 // The comment text, or null after answering 400.
 function commentBody(req, res) {
@@ -165,11 +157,23 @@ router.delete('/api/comments/:id', requireAuth, (req, res) => {
   res.json({ ok: true });
 });
 
-router.post('/api/comments/:id/vote', requireAuth, (req, res) => {
+function viewableComment(req, res, next) {
   const comment = comments.getComment(Number(req.params.id));
   if (!comment) return res.status(404).json({ error: 'not found' });
   const book = books.getBookById(comment.book_id);
   if (!canViewBook(book, req.user)) return res.status(404).json({ error: 'not found' });
+  res.locals.comment = comment;
+  next();
+}
+
+router.post('/api/comments/:id/reaction', requireAuth, viewableComment, (req, res) => {
+  const emoji = req.body.emoji;
+  if (!reactions.emojis.includes(emoji)) return res.status(400).json({ error: req.t('Choose a reaction.') });
+  res.json(reactions.toggle(req.user.id, res.locals.comment.id, emoji));
+});
+
+router.post('/api/comments/:id/vote', requireAuth, viewableComment, (req, res) => {
+  const comment = res.locals.comment;
   const value = Number(req.body.value);
   if (value !== 1 && value !== -1) return res.status(400).json({ error: 'value must be 1 or -1' });
   res.json(comments.vote(comment.id, req.user.id, value));

@@ -7,12 +7,19 @@ function loadUser(req, res, next) {
   next();
 }
 
+// Only accept the reader's own deep links, never a general redirect URL.
+function loginReturn(value) {
+  if (typeof value === 'string' && /^\/club\/\d+$/.test(value)) return value;
+  return typeof value === 'string' && /^\/book\/[a-z0-9-]+\/\d+\?peek=1(?:&(?:panel|p)=\d+|#comments)$/.test(value)
+    ? value : '/';
+}
+
 // A fresh session id on every login (no session fixation).
-function logIn(req, res, userId) {
+function logIn(req, res, userId, returnTo) {
   req.session.regenerate((err) => {
     if (err) return res.status(500).render('error', { title: req.t('Error'), message: req.t('Session error.') });
     req.session.userId = userId;
-    res.redirect('/');
+    res.redirect(loginReturn(returnTo));
   });
 }
 
@@ -52,4 +59,4 @@ function viewableBook(req, res, book) {
   return null;
 }
 
-module.exports = { loadUser, logIn, requireAuth, requireOwner, canViewBook, bookNotFound, viewableBook };
+module.exports = { loadUser, logIn, loginReturn, requireAuth, requireOwner, canViewBook, bookNotFound, viewableBook };

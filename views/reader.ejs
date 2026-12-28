@@ -4,7 +4,7 @@
   <a class="titlebar-back" href="/" title="<%= t('Back to shelf') %>">‹</a>
   <% if (book.cover_path) { %><a href="/book/<%= book.slug %>"><img class="titlebar-cover" src="<%= coverUrl(book) %>" alt=""></a><% } %>
   <div class="titlebar-text">
-    <a class="titlebar-book" href="/book/<%= book.slug %>"><%= book.title %></a>
+    <a class="titlebar-book" href="/book/<%= book.slug %>"><%= percent(chapter.idx + 1, toc.length) %>% · <%= book.title %></a>
     <div class="titlebar-chapter"><%= chapter.title %></div>
   </div>
   <div class="titlebar-nav">
@@ -43,6 +43,18 @@
       <% } %>
     </section>
   <% } %>
+  <% if (plan && plan.completed !== null && chapter.idx + 1 >= plan.first_chapter && chapter.idx + 1 <= plan.last_chapter) { %>
+    <aside class="chapter-club">
+      <a href="/club/<%= plan.id %>"><%= t('Reading club') %> · <%= t('Through chapter {n} this week', { n: plan.last_chapter }) %> →</a>
+      <% if (plan.completed) { %>
+        <span>✓ <%= t('Completed') %></span>
+      <% } else if (chapter.idx + 1 === plan.last_chapter) { %>
+        <form action="/club/<%= plan.id %>/complete" method="post">
+          <button type="submit" class="btn btn-ghost"><%= t('I finished this week’s reading') %></button>
+        </form>
+      <% } %>
+    </aside>
+  <% } %>
   <%- include('partials/friends-strip', { hereIdx: chapter.idx }) %>
   <section id="comments" class="chapter-comments">
     <div class="comments-header">
@@ -57,8 +69,7 @@
   </section>
 </div>
 
-<div id="panel-backdrop" class="panel-backdrop" hidden></div>
-<aside id="comment-panel" class="comment-panel" hidden aria-label="<%= t('Paragraph comments') %>">
+<dialog id="comment-panel" class="comment-panel" hidden aria-label="<%= t('Paragraph comments') %>">
   <div class="panel-header">
     <span id="panel-title"><%= t('Comments') %></span>
     <select id="panel-sort" class="sort-select" aria-label="<%= t('Sort comments') %>">
@@ -67,9 +78,17 @@
     </select>
     <button id="panel-close" class="panel-close" aria-label="<%= t('Close') %>">×</button>
   </div>
+  <div class="panel-context">
+    <blockquote id="panel-quote"></blockquote>
+    <div class="passage-actions">
+      <button type="button" class="passage-action" hidden id="quote-toggle" aria-controls="panel-quote" aria-expanded="false"><%= t('Show more') %></button>
+      <% if (user) { %><button id="panel-highlight" type="button" class="passage-action"><%= t('Highlight') %></button><% } %>
+      <%- include('partials/share-passage', { id: 'panel-share' }) %>
+    </div>
+  </div>
   <div id="panel-form"></div>
   <div id="panel-list" class="comment-list"></div>
-</aside>
+</dialog>
 
 <div id="font-panel" class="font-panel" hidden>
   <div class="font-panel-label"><%= t('Font') %></div>
@@ -112,11 +131,13 @@
 </div>
 
 <div class="reader-bottombar">
-  <button type="button" id="badges-toggle" class="bar-btn" aria-pressed="true" title="<%= t('Show/hide paragraph comments') %>">P</button>
+  <button type="button" id="badges-toggle" class="bar-btn" aria-pressed="true" title="<%= t('Show/hide paragraph comments') %>" aria-label="<%= t('Show/hide paragraph comments') %>">
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 13a5 5 0 0 1-5 5H9l-6 4V8a5 5 0 0 1 5-5h8a5 5 0 0 1 5 5z"/><path d="M8 9h8m-8 4h5"/></svg>
+  </button>
   <button type="button" id="font-toggle" class="bar-btn" aria-expanded="false" title="<%= t('Font options') %>">tT</button>
   <select id="toc-select" class="sort-select toc-select" aria-label="<%= t('Table of contents') %>">
     <% for (const item of toc) { %>
-      <option value="/book/<%= book.slug %>/<%= item.idx %>" <%= item.idx === chapter.idx ? 'selected' : '' %>><%= bookmark && item.idx <= bookmark.bmIdx ? '✓ ' : '' %><%= item.title %></option>
+      <option value="/book/<%= book.slug %>/<%= item.idx %>" <%= item.idx === chapter.idx ? 'selected' : '' %>><%= bookmark && item.idx <= bookmark.bmIdx ? '✓ ' : '' %><%= item.idx + 1 %> · <%= item.title %></option>
     <% } %>
   </select>
   <% if (prevIdx !== null) { %><a class="chapter-arrow" href="/book/<%= book.slug %>/<%= prevIdx %>" title="<%= t('Previous chapter') %>">‹<span class="bar-label"><%= t('Prev') %></span></a><% } else { %><span class="chapter-arrow disabled">‹<span class="bar-label"><%= t('Prev') %></span></span><% } %>
@@ -133,8 +154,12 @@
     nextUrl: <%- JSON.stringify(nextIdx !== null ? '/book/' + book.slug + '/' + nextIdx : null) %>,
     bookmark: <%- JSON.stringify(bookmark) %>,
     badgeCounts: <%- JSON.stringify(badgeCounts) %>,
+    emojis: <%- JSON.stringify(emojis) %>,
     user: <%- JSON.stringify(user ? { id: user.id, role: user.role } : null) %>
   };
 </script>
+<%- include('partials/reader-highlights') %>
+<script src="/js/highlights.js?v=<%= assetVersion %>"></script>
+<script src="/js/share.js?v=<%= assetVersion %>"></script>
 <script src="/js/reader.js?v=<%= assetVersion %>"></script>
 <%- include('partials/footer') %>

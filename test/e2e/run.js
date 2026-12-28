@@ -1,6 +1,7 @@
-// Browser tests: npm run e2e [section ...]  (sections: pages speed feed previews reader books layout notes share about backups offline)
+// Browser tests: npm run e2e [section ...]  (sections: pages speed feed previews reader books layout notes share about backups offline community)
 // A throwaway server and headless Chromium; screenshots go to $E2E_SHOTS if set.
 const fs = require('fs');
+const { spawnSync } = require('node:child_process');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
@@ -422,19 +423,29 @@ const sections = {
 (async () => {
   const only = process.argv.slice(2);
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
-  srv = await lib.startServer({ BACKUP_DIR, BACKUP_TOKEN });
+  const selected = name => !only.length || only.includes(name);
+  const runs = Object.entries(sections).filter(([name]) => selected(name));
   try {
-    seed = await lib.seed(srv.url);
-    browser = await lib.chromium.launch();
-    for (const [name, run] of Object.entries(sections)) {
-      if (only.length && !only.includes(name)) continue;
-      try { await run(); } catch (err) { check(false, `${name}: crashed: ${err.stack}`); }
+    if (runs.length) {
+      srv = await lib.startServer({ BACKUP_DIR, BACKUP_TOKEN });
+      seed = await lib.seed(srv.url);
+      browser = await lib.chromium.launch();
+      for (const [name, run] of runs) {
+        try { await run(); } catch (err) { check(false, `${name}: crashed: ${err.stack}`); }
+      }
     }
   } finally {
     if (browser) await browser.close();
-    if (check.failures()) console.log(srv.log().split('\n').filter((l) => /error|Error/.test(l)).slice(0, 10).join('\n'));
-    srv.stop();
+    if (srv && check.failures()) console.log(srv.log().split('\n').filter((l) => /error|Error/.test(l)).slice(0, 10).join('\n'));
+    if (srv) srv.stop();
     fs.rmSync(BACKUP_DIR, { recursive: true, force: true });
+  }
+  // The community tests change progress and privacy across several accounts.
+  // They start their own server, once the previous test server has exited.
+  if (selected('community')) {
+    const suite = path.join(__dirname, 'community.test.js');
+    const { status } = spawnSync(process.execPath, ['--test', suite], { stdio: 'inherit' });
+    check(status === 0, 'community: personal shelves, notes, reactions, goals and reading club');
   }
   console.log(check.failures() ? `${check.failures()} FAILED` : 'ALL PASS');
   process.exit(check.failures() ? 1 : 0);

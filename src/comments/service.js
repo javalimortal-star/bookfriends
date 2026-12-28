@@ -1,3 +1,4 @@
+const reactions = require('./reactions');
 const { db } = require('../db');
 const { displayName, initialOf, avatarTone } = require('../users');
 
@@ -28,7 +29,7 @@ function badgeCounts(chapterId) {
 }
 
 function chapterCommentCount(chapterId) {
-  return db.prepare('SELECT COUNT(*) AS n FROM comments WHERE chapter_id = ?').get(chapterId).n;
+  return db.prepare('SELECT COUNT(*) AS n FROM comments WHERE chapter_id = ? AND para_index IS NULL').get(chapterId).n;
 }
 
 function toJson(row, user, isOwner) {
@@ -77,7 +78,10 @@ function listComments({ chapterId, paraIndex, sort, user, bookOwnerId }) {
   const isOwner = !!(user && user.role === 'owner' && bookOwnerId === user.id);
   const byId = new Map();
   const top = [];
-  for (const row of rows) byId.set(row.id, toJson(row, user, isOwner));
+  const byComment = reactions.forThread(user ? user.id : 0, chapterId, paraIndex);
+  for (const row of rows) {
+    byId.set(row.id, { ...toJson(row, user, isOwner), ...(byComment.get(row.id) || reactions.empty()) });
+  }
   for (const row of rows) {
     const node = byId.get(row.id);
     if (row.parent_id && byId.has(row.parent_id)) {

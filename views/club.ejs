@@ -1,0 +1,161 @@
+<%- include('partials/head') %>
+<section class="club">
+  <header class="collection-header">
+    <div>
+      <h1 class="section-title"><%= t('Reading club') %></h1>
+      <p class="hint"><%= t('Choose chapters for the week and talk in the margins as you go.') %></p>
+    </div>
+    <% if (current !== week) { %><a href="/club" class="btn btn-small btn-ghost"><%= t('This week') %></a><% } %>
+  </header>
+  <nav class="club-week" aria-label="<%= t('Reading week') %>">
+    <a href="/club?week=<%= previous %>" aria-label="<%= t('Previous week') %>" class="chapter-arrow">‹</a>
+    <div>
+      <% if (week === current) { %><p class="hero-kicker"><%= t('This week') %></p><% } %>
+      <%= dates %>
+    </div>
+    <a href="/club?week=<%= next %>" aria-label="<%= t('Next week') %>" class="chapter-arrow">›</a>
+  </nav>
+  <% if (week >= current && choices.length > 0) {
+    const chosen = selected || choices[0];
+  %>
+    <details id="new-plan" class="club-create" <%= selected || !plans.length ? 'open' : '' %>>
+      <summary><%= t('Plan a reading') %></summary>
+      <form method="post" action="/club" class="club-form">
+        <input type="hidden" name="week" value="<%= week %>">
+        <label class="field">
+          <span><%= t('Book') %></span>
+          <select name="slug" required>
+            <% for (const b of choices) { %>
+              <option value="<%= b.slug %>" data-chapters="<%= b.total %>" <%= b.slug === chosen.slug ? 'selected' : '' %>><%= b.title %><%= b.author ? ' · ' + b.author : '' %> (<%= b.total %>)</option>
+            <% } %>
+          </select>
+        </label>
+        <%- include('partials/club-range', { first: 1, last: Math.min(chosen.total, 3), total: chosen.total }) %>
+        <p class="hint"><%= t('Use the numbers in the reader’s table of contents. The group will see your name.') %></p>
+        <button type="submit" class="btn"><%= t('Create plan') %></button>
+      </form>
+    </details>
+  <% } %>
+  <% if (!plans.length) { %>
+    <p class="empty"><%= !choices.length ? t('There are no public books for the club yet.') : t('No reading planned for this week yet.') %></p>
+  <% } %>
+  <% for (const plan of plans) {
+    const base = '/club/' + plan.id;
+    const bookUrl = '/book/' + plan.slug;
+    const label = plan.first_chapter === plan.last_chapter ? t('Chapter {n}', { n: plan.first_chapter })
+      : t('Chapters {first}–{last}', { first: plan.first_chapter, last: plan.last_chapter });
+  %>
+    <article class="club-plan" id="plan-<%= plan.id %>">
+      <div class="club-book">
+        <a href="<%= bookUrl %>" aria-label="<%= plan.title %>">
+          <% if (plan.cover_path) { %><img alt="" src="<%= coverUrl({ ...plan, id: plan.book_id }) %>" loading="lazy">
+          <% } else { %><span class="book-cover-placeholder"><%= plan.title.charAt(0) %></span><% } %>
+        </a>
+        <div>
+          <p class="hero-kicker"><%= label %></p>
+          <h2><a href="<%= bookUrl %>"><%= plan.title %></a></h2>
+          <p class="hint"><%= t('Organized by') %> <a href="/readers/<%= plan.creator_id %>"><%= plan.creator %></a></p>
+        </div>
+      </div>
+      <div class="club-actions">
+        <% if (!plan.me && week >= current) { %>
+          <form method="post" action="<%= base %>/join"><button class="btn" type="submit"><%= t('Join reading') %></button></form>
+        <% } %>
+        <a class="btn club-read<%= plan.me ? '' : ' btn-ghost' %>" href="<%= bookUrl %>/<%= plan.resume - 1 %>"><%= t('Read chapter {n}', { n: plan.resume }) %></a>
+        <button type="button" class="btn btn-ghost" data-share data-path="<%= base %>" data-text="<%= t('Read {title} with me on BookFriends', { title: plan.title }) %>"
+          data-copied="<%= t('Link copied!') %>" data-prompt="<%= t('Copy this link:') %>">
+          <span><%= t('Invite friends') %></span>
+        </button>
+      </div>
+      <% if (!plan.me && week >= current) { %>
+        <p class="hint"><%= t('Joining shows your name to the group. Your progress follows your privacy settings.') %></p>
+      <% } %>
+      <div class="club-members">
+        <h3><%= t.n('{count} reader', '{count} readers', plan.members.length) %></h3>
+        <% for (const m of plan.members) { %>
+          <div class="club-member">
+            <a href="/readers/<%= m.id %>">
+              <span class="friend-avatar avatar-<%= m.tone %>" aria-hidden="true"><%= m.initial %></span>
+              <span><%= m.name %></span>
+            </a>
+            <% if (m.completed) { %><strong>✓ <%= t('Completed') %></strong>
+            <% } else if (m.finished) { %><span><%= t('Finished') %> · 100%</span>
+            <% } else if (m.chapter) { %><span><%= t('ch. {n}', { n: m.chapter }) %> · <%= percent(m.chapter, plan.total) %>%</span><% } %>
+          </div>
+        <% } %>
+      </div>
+      <div class="club-options">
+        <a href="<%= bookUrl %>/<%= plan.last_chapter - 1 %>?peek=1#comments"><%= t('Discuss chapter {n}', { n: plan.last_chapter }) %></a>
+        <% if (plan.me) { %>
+          <form method="post" action="<%= base %>/<%= plan.me.completed ? 'reopen' : 'complete' %>">
+            <button type="submit" class="link-btn"><%= plan.me.completed ? t('Undo completion') : t('I finished this week’s reading') %></button>
+          </form>
+          <form method="post" action="<%= base %>/leave" onsubmit="return confirm(<%= JSON.stringify(t('Leave this reading group?')) %>)">
+            <button type="submit" class="link-btn"><%= t('Leave') %></button>
+          </form>
+        <% } %>
+      </div>
+      <% if (plan.manage) { %>
+        <details class="plan-manage">
+          <summary><%= t('Manage plan') %></summary>
+          <% if (week >= current) { %>
+            <form action="<%= base %>/edit" method="post" class="club-form" data-slug="<%= plan.slug %>">
+              <%- include('partials/club-range', { first: plan.first_chapter, last: plan.last_chapter, total: plan.total }) %>
+              <p class="hint"><%= t('Changing chapters resets weekly completions for this group.') %></p>
+              <button class="btn btn-small" type="submit"><%= t('Save') %></button>
+            </form>
+          <% } %>
+          <form action="<%= base %>/delete" method="post" onsubmit="return confirm(<%= JSON.stringify(t('Delete this plan for everyone?')) %>)">
+            <button type="submit" class="link-btn danger"><%= t('Delete plan') %></button>
+          </form>
+        </details>
+      <% } %>
+    </article>
+  <% } %>
+</section>
+<script>
+  document.querySelectorAll('.club-form').forEach(function (form) {
+    var first = form.elements.first;
+    var last = form.elements.last;
+    var book = form.elements.slug;
+    var details = form.closest('details');
+    var loaded;
+    var titles = [];
+    function preview() {
+      last.min = first.value || 1;
+      first.nextElementSibling.textContent = titles[first.valueAsNumber - 1] || '';
+      last.nextElementSibling.textContent = titles[last.valueAsNumber - 1] || '';
+    }
+    function loadTitles() {
+      var slug = book ? book.value : form.dataset.slug;
+      if (!details.open || loaded === slug) return;
+      loaded = slug;
+      titles = [];
+      preview();
+      fetch('/api/club/' + encodeURIComponent(slug) + '/chapters').then(function (res) {
+        if (!res.ok) throw new Error();
+        return res.json();
+      }).then(function (data) {
+        if (loaded !== slug) return;
+        titles = data.titles;
+        preview();
+      }).catch(function () {
+        // The numeric inputs still work without the optional preview.
+        if (loaded === slug) loaded = null;
+      });
+    }
+    details.addEventListener('toggle', loadTitles);
+    loadTitles();
+    first.addEventListener('input', preview);
+    last.addEventListener('input', preview);
+    if (book) book.addEventListener('change', function () {
+      var total = book.selectedOptions[0].dataset.chapters;
+      first.max = last.max = total;
+      first.value = last.min = 1;
+      last.value = Math.min(total, 3);
+      loadTitles();
+    });
+  });
+</script>
+<script src="/js/share.js?v=<%= assetVersion %>"></script>
+<%- include('partials/footer') %>

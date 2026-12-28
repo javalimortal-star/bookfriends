@@ -7,10 +7,13 @@ const { requireAuth, requireOwner, canViewBook, viewableBook } = require('../aut
 const books = require('./service');
 const bookmarks = require('./bookmarks');
 const ratings = require('./ratings');
+const { filters } = require('./library');
 const search = require('./search');
 const { checkQuery } = require('./search-text');
 const commentsService = require('../comments/service');
+const { emojis } = require('../comments/reactions');
 const friends = require('../friends/service');
+const { currentPlan } = require('../club/service');
 const feed = require('../friends/feed');
 const { LANGS } = require('../i18n');
 const { searchLimiter } = require('../rate-limit');
@@ -42,29 +45,34 @@ const upload = multer({
 router.get('/', (req, res) => {
   const sort = ['added', 'title', 'author', 'series'].includes(req.query.sort) ? req.query.sort : 'added';
   const shelf = books.getShelf(req.user, sort);
+  const ratingsByBook = ratings.shelfSummary(req.user && req.user.id);
+  const marks = bookmarks.forShelf(req.user && req.user.id);
   // The most recently read book gets a "Continue reading" card above the shelf
   let current = null;
   let currentAt = 0;
   if (req.user) {
     for (const book of shelf) {
-      const mark = bookmarks.getBookmark(req.user.id, book.id);
+      const mark = marks.get(book.id);
+      book.finished = !!ratingsByBook.get(book.id)?.mine;
       if (mark) {
         book.bookmarkIdx = mark.chapter_idx;
-        book.chapterTotal = books.chapterCount(book.id);
-        if (mark.updated_at > currentAt) {
+        book.chapterTotal = mark.total;
+        book.lastRead = mark.updated_at;
+        book.markTitle = mark.title;
+        if (!book.finished && mark.updated_at > currentAt) {
           current = book;
           currentAt = mark.updated_at;
         }
       }
     }
   }
-  const currentChapter = current ? books.chapterTitle(current.id, current.bookmarkIdx) : null;
+  const currentChapter = current?.markTitle;
   // Friends' bookmarks for every card in one query, grouped per book.
   const friendsByBook = friends.groupByBook(friends.friendsProgress(req.user));
   const currentFriend = current ? friends.closestFriend(current.bookmarkIdx, friendsByBook.get(current.id)) : null;
   res.render('shelf', {
     title: 'BookFriends', books: shelf, sort, current, currentChapter, friendsByBook, currentFriend,
-    ratingsByBook: ratings.shelfSummary(req.user && req.user.id),
+    ratingsByBook, library: filters(req, shelf, friendsByBook),
     feed: feed.feedFor(req.user),
     demo: req.user ? null : welcomeDemo(req.lang),
   });
@@ -204,10 +212,12 @@ router.get('/book/:slug/:idx', (req, res) => {
     chapter,
     prevIdx: idx > 0 ? idx - 1 : null,
     nextIdx: idx + 1 < total ? idx + 1 : null,
+    emojis,
     badgeCounts: commentsService.badgeCounts(chapter.id),
     chapterCommentCount: commentsService.chapterCommentCount(chapter.id),
     toc: books.chapterList(book.id),
     bookmark,
+    plan: currentPlan(req.user, book),
     ...readerFriends(req, book, idx),
   });
 });
@@ -270,7 +280,7 @@ router.post('/book/:slug/bookmark/remove', requireAuth, (req, res) => {
   const book = bookFromSlug(req, res);
   if (!book) return;
   bookmarks.removeBookmark(req.user.id, book.id);
-  res.redirect('/');
+  res.redirect(req.body.tab === 'reading' ? '/?tab=reading#library' : '/#library');
 });
 
 module.exports = router;

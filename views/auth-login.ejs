@@ -6,10 +6,11 @@
   <% if (error) { %><p class="form-error"><%= error %></p><% } %>
   <%- include('partials/google-btn') %>
   <form method="post" action="/login">
+    <input type="hidden" name="next" value="<%= returnTo %>">
     <label class="field"><span><%= t('Email') %></span><input type="email" name="email" required autofocus></label>
     <label class="field"><span><%= t('Password') %></span><input type="password" name="password" required></label>
     <button class="btn" type="submit"><%= t('Log in') %></button>
   </form>
-  <p class="hint"><%= t('No account?') %> <a href="/register"><%= t('Register') %></a></p>
+  <p class="hint"><%= t('No account?') %> <a href="/register<%= authSuffix %>"><%= t('Register') %></a></p>
 </div>
 <%- include('partials/footer') %>

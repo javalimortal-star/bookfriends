@@ -1,0 +1,12 @@
+<div class="club-range">
+  <label class="field">
+    <span><%= t('From chapter') %></span>
+    <input name="first" type="number" min="1" max="<%= total %>" value="<%= first %>" required inputmode="numeric">
+    <small class="chapter-preview" aria-live="polite"></small>
+  </label>
+  <label class="field">
+    <span><%= t('Through chapter') %></span>
+    <input name="last" type="number" min="<%= first %>" max="<%= total %>" value="<%= last %>" required inputmode="numeric">
+    <small class="chapter-preview" aria-live="polite"></small>
+  </label>
+</div>

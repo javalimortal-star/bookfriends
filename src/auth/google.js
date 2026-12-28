@@ -1,7 +1,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const { db } = require('../db');
-const { logIn } = require('./middleware');
+const { logIn, loginReturn } = require('./middleware');
 const { normalizeEmail, normalizeDisplayName, roleFor } = require('../users');
 
 const router = express.Router();
@@ -19,6 +19,7 @@ router.get('/auth/google', (req, res) => {
   if (!enabled) return res.status(404).render('error', { title: req.t('Not found'), message: req.t('Google login is not enabled.') });
   const state = crypto.randomBytes(16).toString('hex');
   req.session.oauthState = state;
+  req.session.oauthReturn = loginReturn(req.query.next);
   const params = new URLSearchParams({
     client_id: process.env.GOOGLE_CLIENT_ID,
     redirect_uri: redirectUri(req),
@@ -69,7 +70,7 @@ router.get('/auth/google/callback', async (req, res) => {
       user = { id: inserted.lastInsertRowid };
     }
 
-    logIn(req, res, user.id);
+    logIn(req, res, user.id, req.session.oauthReturn);
   } catch (err) {
     console.error('google auth:', err.message);
     res.status(400).render('error', { title: req.t('Login failed'), message: req.t('Google sign-in did not complete. Try again, or log in with email and password.') });

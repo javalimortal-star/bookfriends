@@ -37,12 +37,22 @@
         <a class="btn btn-small nav-wide" href="/upload"><%= t('Upload') %></a>
         <a class="btn btn-small btn-ghost nav-wide" href="/users"><%= t('Users') %></a>
       <% } %>
+      <a class="nav-shortcut nav-wide" href="/club"><%= t('Reading club') %></a>
+      <a class="nav-shortcut nav-wide" href="/highlights"><%= t('My highlights') %></a>
+      <a class="nav-bookmarks" href="/?tab=reading#library" aria-label="<%= t('My bookmarks') %>" title="<%= t('My bookmarks') %>">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-5-7 5V4a1 1 0 0 1 1-1Z"/></svg>
+        <span class="nav-wide"><%= t('My bookmarks') %></span>
+      </a>
       <a class="nav-bell" href="/notifications" title="<%= t('Notifications') %>" aria-label="<%= t('Notifications') %>"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><% if (unseenNotifs > 0) { %><span class="bell-badge"><%= unseenNotifs > 9 ? '9+' : unseenNotifs %></span><% } %></a>
       <details class="nav-menu">
         <summary class="nav-avatar" title="<%= navName %>" aria-label="<%= t('Account menu') %>"><%= navName.charAt(0).toUpperCase() %><% if (locals.backupAlert) { %><span class="avatar-dot" aria-hidden="true"></span><% } %></summary>
         <div class="nav-menu-list">
           <div class="nav-menu-head"><strong><%= navName %></strong><span><%= user.email %></span></div>
           <% if (locals.backupAlert) { %><a class="nav-menu-item nav-menu-alert" href="/users#backups"><%= t('Backups need attention') %></a><% } %>
+          <a class="nav-menu-item" href="/profile"><%= t('My profile') %></a>
+          <a class="nav-menu-item" href="/profile#goals"><%= t('Reading goals') %></a>
+          <a class="nav-menu-item nav-narrow" href="/club"><%= t('Reading club') %></a>
+          <a class="nav-menu-item nav-narrow" href="/highlights"><%= t('My highlights') %></a>
           <a class="nav-menu-item" href="/settings"><%= t('Settings') %></a>
           <a class="nav-menu-item" href="/requests"><%= t('Book requests') %><% if (typeof openRequests !== 'undefined' && openRequests > 0) { %> <span class="menu-badge" title="<%= t.n('{count} open request', '{count} open requests', openRequests) %>"><%= openRequests %></span><% } %></a>
           <% if (user.role === 'owner') { %>
@@ -53,8 +63,8 @@
         </div>
       </details>
     <% } else { %>
-      <a class="btn btn-small btn-ghost" href="/login"><%= t('Log in') %></a>
-      <a class="btn btn-small" href="/register"><%= t('Register') %></a>
+      <a class="btn btn-small btn-ghost" href="/login<%= locals.authSuffix || '' %>"><%= t('Log in') %></a>
+      <a class="btn btn-small" href="/register<%= locals.authSuffix || '' %>"><%= t('Register') %></a>
     <% } %>
   </div>
 </nav>

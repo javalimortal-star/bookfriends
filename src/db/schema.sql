@@ -181,3 +181,78 @@ CREATE INDEX IF NOT EXISTS idx_book_ratings_book ON book_ratings(book_id);
 
 -- "What's new" on the shelf reads the latest comments first.
 CREATE INDEX IF NOT EXISTS idx_comments_created ON comments(created_at);
+
+-- The reading and finished tabs come from bookmarks and book_ratings.
+-- Only the two manually curated lists need additional storage.
+CREATE TABLE IF NOT EXISTS book_lists (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+  list TEXT NOT NULL CHECK (list IN ('want', 'favorites')),
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, book_id, list)
+);
+CREATE INDEX IF NOT EXISTS idx_book_lists_book ON book_lists(book_id);
+
+-- Moving a book out of the queue is part of the same write, including
+-- when a reader finishes or rates a book without ever opening it here.
+CREATE TRIGGER IF NOT EXISTS reading_clears_want AFTER INSERT ON bookmarks
+BEGIN
+  DELETE FROM book_lists WHERE user_id = NEW.user_id AND book_id = NEW.book_id AND list = 'want';
+END;
+CREATE TRIGGER IF NOT EXISTS finished_clears_want AFTER INSERT ON book_ratings
+BEGIN
+  DELETE FROM book_lists WHERE user_id = NEW.user_id AND book_id = NEW.book_id AND list = 'want';
+END;
+
+-- Offsets are UTF-16 positions within the original paragraph's text nodes,
+-- excluding controls that reader.js adds. Notes never go into cached chapters.
+CREATE TABLE IF NOT EXISTS highlights (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  chapter_id INTEGER NOT NULL REFERENCES chapters(id) ON DELETE CASCADE,
+  start_para INTEGER NOT NULL,
+  start_offset INTEGER NOT NULL,
+  end_para INTEGER NOT NULL,
+  end_offset INTEGER NOT NULL,
+  quote TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  updated_at INTEGER NOT NULL,
+  UNIQUE (user_id, chapter_id, start_para, start_offset, end_para, end_offset)
+);
+CREATE INDEX IF NOT EXISTS idx_highlights_chapter ON highlights(chapter_id);
+CREATE INDEX IF NOT EXISTS idx_highlights_recent ON highlights(user_id, updated_at DESC);
+
+-- A reaction is separate from the existing helpfulness vote.
+CREATE TABLE IF NOT EXISTS comment_reactions (
+  comment_id INTEGER NOT NULL REFERENCES comments(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  emoji TEXT NOT NULL,
+  PRIMARY KEY (comment_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS reading_goals (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  monthly INTEGER CHECK (monthly BETWEEN 1 AND 9999),
+  yearly INTEGER CHECK (yearly BETWEEN 1 AND 9999)
+);
+
+-- One shared plan per public book and Monday. Use the one-based numbers
+-- readers see on the shelf. The chapter URLs themselves remain zero-based.
+CREATE TABLE IF NOT EXISTS club_plans (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+  creator_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  week TEXT NOT NULL,
+  first_chapter INTEGER NOT NULL CHECK (first_chapter >= 1),
+  last_chapter INTEGER NOT NULL CHECK (last_chapter >= first_chapter),
+  UNIQUE (week, book_id)
+);
+CREATE INDEX IF NOT EXISTS idx_club_plans_book ON club_plans(book_id);
+
+CREATE TABLE IF NOT EXISTS club_members (
+  plan_id INTEGER NOT NULL REFERENCES club_plans(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  joined_at INTEGER NOT NULL,
+  completed INTEGER NOT NULL DEFAULT 0 CHECK (completed IN (0, 1)),
+  PRIMARY KEY (plan_id, user_id)
+);

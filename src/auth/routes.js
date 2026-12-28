@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const { db } = require('../db');
-const { requireAuth, requireOwner, logIn } = require('./middleware');
+const { requireAuth, requireOwner, logIn, loginReturn } = require('./middleware');
 const { normalizeEmail, normalizeDisplayName, roleFor } = require('../users');
 const { loginLimiter, passwordLimiter, registerLimiter } = require('../rate-limit');
 const backups = require('../backup');
@@ -10,8 +10,15 @@ const backups = require('../backup');
 const router = express.Router();
 const BCRYPT_COST = 12;
 
+router.use(['/login', '/register'], (req, res, next) => {
+  const dest = loginReturn(req.method === 'POST' ? req.body.next : req.query.next);
+  res.locals.returnTo = dest;
+  res.locals.authSuffix = dest === '/' ? '' : '?next=' + encodeURIComponent(dest);
+  next();
+});
+
 router.get('/register', (req, res) => {
-  if (req.user) return res.redirect('/');
+  if (req.user) return res.redirect(res.locals.returnTo);
   res.render('auth-register', { title: req.t('Register'), error: null });
 });
 
@@ -32,11 +39,11 @@ router.post('/register', registerLimiter, (req, res) => {
   const info = db.prepare(
     'INSERT INTO users (email, password_hash, role, display_name, created_at) VALUES (?, ?, ?, ?, ?)'
   ).run(email, hash, roleFor(email), normalizeDisplayName(req.body.display_name), Date.now());
-  logIn(req, res, info.lastInsertRowid);
+  logIn(req, res, info.lastInsertRowid, res.locals.returnTo);
 });
 
 router.get('/login', (req, res) => {
-  if (req.user) return res.redirect('/');
+  if (req.user) return res.redirect(res.locals.returnTo);
   res.render('auth-login', { title: req.t('Log in'), error: null });
 });
 
@@ -47,7 +54,7 @@ router.post('/login', loginLimiter, (req, res) => {
   if (!user || !bcrypt.compareSync(password, user.password_hash)) {
     return res.status(401).render('auth-login', { title: req.t('Log in'), error: req.t('Wrong email or password.') });
   }
-  logIn(req, res, user.id);
+  logIn(req, res, user.id, res.locals.returnTo);
 });
 
 router.post('/logout', (req, res) => {

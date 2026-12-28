@@ -60,6 +60,7 @@ function client(url) {
     get: (p, o) => request('GET', p, o),
     post: (p, o) => request('POST', p, o),
     patch: (p, o) => request('PATCH', p, o),
+    delete: (p, o) => request('DELETE', p, o),
     cookie,
   };
 }

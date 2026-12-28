@@ -1,0 +1,35 @@
+<section class="goals" id="goals">
+  <h2 class="section-title"><%= t('Reading goals') %></h2>
+  <p class="hint"><%= t('Books finished this month and this year. Only you see these goals.') %></p>
+  <div class="goal-grid">
+    <% for (const g of goals) { %>
+      <div class="goal" data-period="<%= g.period %>">
+        <div class="goal-head">
+          <strong><%= g.label %></strong>
+          <% if (g.target) { %>
+            <span><%= g.count %> / <%= g.target %> · <strong><%= percent(g.count, g.target) %>%</strong></span>
+          <% } else { %>
+            <span><%= t.n('{count} book', '{count} books', g.count) %></span>
+          <% } %>
+        </div>
+        <% if (g.target) { %>
+          <div class="progress-track"><div class="progress-fill" style="width:<%= percent(g.count, g.target) %>%"></div></div>
+          <% if (g.count >= g.target) { %><span class="goal-met">✓ <%= t('Goal reached!') %></span><% } %>
+        <% } %>
+      </div>
+    <% } %>
+  </div>
+  <details class="goal-edit" <%= goals.some(g => g.target) ? '' : 'open' %>>
+    <summary><%= t('Set goals') %></summary>
+    <form action="/profile/goals" method="post">
+      <% for (const g of goals) { %>
+        <label class="field">
+          <span><%= g.period === 'monthly' ? t('Books per month') : t('Books per year') %></span>
+          <input type="number" inputmode="numeric" min="1" max="9999" name="<%= g.period %>" value="<%= g.target || '' %>">
+        </label>
+      <% } %>
+      <button class="btn" type="submit"><%= t('Save goals') %></button>
+    </form>
+    <p class="hint"><%= t('Leave a field blank to remove that goal.') %></p>
+  </details>
+</section>

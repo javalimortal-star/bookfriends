@@ -5,6 +5,17 @@ function getBookmark(userId, bookId) {
     .get(userId, bookId);
 }
 
+function forShelf(userId) {
+  if (!userId) return new Map();
+  const marks = db.prepare(`
+    SELECT bm.book_id, bm.chapter_idx, bm.updated_at, c.title,
+      (SELECT COUNT(*) FROM chapters all_ch WHERE all_ch.book_id = bm.book_id) AS total
+    FROM bookmarks bm JOIN chapters c ON c.book_id = bm.book_id AND c.idx = bm.chapter_idx
+    WHERE bm.user_id = ?
+  `).all(userId);
+  return new Map(marks.map((m) => [m.book_id, m]));
+}
+
 function setBookmark(userId, bookId, chapterIdx) {
   // Moving the bookmark to a chapter resets the in-chapter paragraph position.
   db.prepare(`
@@ -26,4 +37,4 @@ function removeBookmark(userId, bookId) {
   db.prepare('DELETE FROM bookmarks WHERE user_id = ? AND book_id = ?').run(userId, bookId);
 }
 
-module.exports = { getBookmark, setBookmark, updatePosition, removeBookmark };
+module.exports = { getBookmark, forShelf, setBookmark, updatePosition, removeBookmark };

@@ -46,7 +46,9 @@
   });
 
   var panel = document.getElementById('comment-panel');
-  var backdrop = document.getElementById('panel-backdrop');
+  var quote = document.getElementById('panel-quote');
+  var quoteToggle = document.getElementById('quote-toggle');
+  var panelShare = document.getElementById('panel-share');
   var panelState = { para: null, sort: 'top' };
   var chapterSort = 'top';
 
@@ -217,13 +219,16 @@
     block.appendChild(makeBadge(Number(block.getAttribute('data-p'))));
   });
 
-  function bumpBadge(paraIndex) {
-    R.badgeCounts[paraIndex] = (R.badgeCounts[paraIndex] || 0) + 1;
-    var badge = document.querySelector('[data-badge-for="' + paraIndex + '"]');
-    if (badge) {
-      badge.textContent = String(R.badgeCounts[paraIndex]);
-      badge.classList.add('has-comments');
+  function updateCount(para, count) {
+    if (para === null) {
+      document.getElementById('chapter-comments-title').textContent = t.n('{count} comment', '{count} comments', count);
+      return;
     }
+    var badge = document.querySelector('[data-badge-for="' + para + '"]');
+    if (!badge) return;
+    badge.textContent = String(count);
+    badge.classList.toggle('has-comments', count > 0);
+    badge.setAttribute('aria-label', t.n('{count} comment on this paragraph', '{count} comments on this paragraph', count));
   }
 
   /* ---------- comment rendering ---------- */
@@ -234,7 +239,9 @@
     var main = el('div', 'comment-main');
 
     var head = el('div', 'comment-head');
-    head.appendChild(el('span', 'comment-user', comment.userName));
+    var author = el(R.user ? 'a' : 'span', 'comment-user', comment.userName);
+    if (R.user) author.href = '/readers/' + comment.userId;
+    head.appendChild(author);
     head.appendChild(el('span', 'comment-time', relTime(comment.createdAt) + (comment.edited ? ' · ' + t('edited') : '')));
     if (comment.spoiler) head.appendChild(el('span', 'spoiler-tag', t('Spoiler')));
     main.appendChild(head);
@@ -284,6 +291,7 @@
       }));
     }
     main.appendChild(actions);
+    addReactions(comment, main, actions);
 
     if (comment.replies.length > 0) {
       var replyCount = { count: comment.replies.length };
@@ -300,6 +308,55 @@
     card.appendChild(avatar);
     card.appendChild(main);
     return card;
+  }
+
+  function addReactions(comment, main, actions) {
+    var expanded = false;
+    var pending = false;
+    var row = el('div', 'reaction-row');
+    row.setAttribute('aria-live', 'polite');
+    var toggle = button('link-btn reaction-toggle', t('React'), function () {
+      expanded = !expanded;
+      draw();
+      if (expanded) row.firstElementChild.focus({ preventScroll: true });
+    });
+    if (R.user) actions.insertBefore(toggle, actions.children[2] || null);
+    main.appendChild(row);
+
+    function react(emoji) {
+      if (pending) return;
+      pending = true;
+      api('POST', '/api/comments/' + comment.id + '/reaction', { emoji: emoji }).then(function (result) {
+        comment.reactions = result.reactions;
+        comment.myReaction = result.myReaction;
+        expanded = false;
+        draw();
+        toggle.focus({ preventScroll: true });
+      }).catch(function (err) { window.alert(err.message); }).finally(function () { pending = false; });
+    }
+
+    function draw() {
+      toggle.setAttribute('aria-expanded', String(expanded));
+      row.textContent = '';
+      R.emojis.forEach(function (emoji) {
+        var count = comment.reactions[emoji] || 0;
+        if (!expanded && !count) return;
+        var label = emoji + (count ? ' ' + count : '');
+        var choice = R.user ? button('reaction', label, function () { react(emoji); }) : el('span', 'reaction', label);
+        choice.dataset.emoji = emoji;
+        if (R.user) choice.setAttribute('aria-pressed', String(comment.myReaction === emoji));
+        row.appendChild(choice);
+      });
+    }
+    row.addEventListener('keydown', function (event) {
+      if (expanded && event.key === 'Escape') {
+        event.preventDefault();
+        expanded = false;
+        draw();
+        toggle.focus();
+      }
+    });
+    draw();
   }
 
   function voteOn(commentId, value, likeBtn, dislikeBtn) {
@@ -516,12 +573,14 @@
     window.visualViewport.addEventListener('resize', function () { if (openMention) openMention.place(); });
   }
 
-  function loginPrompt() {
+  function loginPrompt(para) {
+    var next = location.pathname + '?peek=1' + (para === null ? '#comments' : '&panel=' + para);
+    var suffix = '?next=' + encodeURIComponent(next);
     var box = el('p', 'login-prompt');
     var link = el('a', null, t('Log in'));
-    link.href = '/login';
+    link.href = '/login' + suffix;
     var reg = el('a', null, t('register'));
-    reg.href = '/register';
+    reg.href = '/register' + suffix;
     box.appendChild(tNodes('{login} or {register} to join the discussion.', { login: link, register: reg }));
     return box;
   }
@@ -532,16 +591,19 @@
       para_index: para,
       parent_id: parentId || null,
       spoiler: !!spoiler,
-    }).then(function (res) {
-      if (!parentId && para !== null) bumpBadge(para);
-      return res;
     });
   }
 
+  // The same sheet serves every paragraph. A reply to an older request
+  // must never replace the thread that belongs to the current excerpt.
+  var latestLoad = new WeakMap();
   function loadInto(listNode, para, sort, ctx) {
     listNode.textContent = t('Loading…');
-    api('GET', '/api/chapter/' + R.chapterId + '/comments?para=' + anchorQuery(para) + '&sort=' + sort)
+    var request = api('GET', '/api/chapter/' + R.chapterId + '/comments?para=' + anchorQuery(para) + '&sort=' + sort);
+    latestLoad.set(listNode, request);
+    request
       .then(function (res) {
+        if (latestLoad.get(listNode) !== request) return;
         listNode.textContent = '';
         if (res.comments.length === 0) {
           listNode.appendChild(el('p', 'empty', t('No comments yet. Be the first!')));
@@ -549,8 +611,12 @@
         res.comments.forEach(function (comment) {
           listNode.appendChild(renderComment(comment, ctx));
         });
+        // A refresh includes replies and cascaded deletes as well as new posts.
+        updateCount(para, listNode.getElementsByClassName('comment').length);
       })
-      .catch(function (err) { listNode.textContent = err.message; });
+      .catch(function (err) {
+        if (latestLoad.get(listNode) === request) listNode.textContent = err.message;
+      });
   }
 
   /* ---------- slide-out panel (paragraph comments) ---------- */
@@ -562,7 +628,29 @@
     };
   }
 
+  function expandQuote(expanded) {
+    quote.classList.toggle('expanded', expanded);
+    quoteToggle.setAttribute('aria-expanded', String(expanded));
+    quoteToggle.textContent = expanded ? t('Show less') : t('Show more');
+  }
+  quoteToggle.addEventListener('click', function () {
+    expandQuote(!quote.classList.contains('expanded'));
+  });
+
   function openPanel(paraIndex) {
+    var block = document.querySelector('#chapter-content [data-p="' + paraIndex + '"]');
+    if (!block) return;
+    var copy = block.cloneNode(true);
+    copy.querySelectorAll('.para-badge').forEach(function (badge) { badge.remove(); });
+    quote.textContent = copy.textContent.trim();
+    quote.hidden = !quote.textContent;
+    expandQuote(false);
+    var panelHighlight = document.getElementById('panel-highlight');
+    if (panelHighlight) {
+      panelHighlight.hidden = quote.hidden;
+      panelHighlight.dataset.para = paraIndex;
+    }
+    if (panelShare) panelShare.dataset.share = '?peek=1&p=' + paraIndex;
     panelState.para = paraIndex;
     document.getElementById('panel-title').textContent = t('Paragraph {n}', { n: paraIndex + 1 });
     var formBox = document.getElementById('panel-form');
@@ -571,28 +659,37 @@
       placeholder: t('Add a comment'),
       submitLabel: t('Submit'),
       onSubmit: function (text, spoiler) { return postComment(text, panelState.para, null, spoiler).then(panelCtx().reload); },
-    }) : loginPrompt());
+    }) : loginPrompt(paraIndex));
     panel.hidden = false;
-    backdrop.hidden = false;
+    panel.showModal();
+    panel.scrollTop = 0;
+    quoteToggle.hidden = quote.scrollHeight <= quote.clientHeight + 1;
     document.body.classList.add('panel-open');
     panelCtx().reload();
   }
 
   function closePanel() {
+    panel.close();
     panel.hidden = true;
-    backdrop.hidden = true;
     document.body.classList.remove('panel-open');
   }
 
   document.getElementById('panel-close').addEventListener('click', closePanel);
-  backdrop.addEventListener('click', closePanel);
+  panel.addEventListener('click', function (event) {
+    if (event.target !== panel) return;
+    var r = panel.getBoundingClientRect();
+    if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) closePanel();
+  });
+  panel.addEventListener('cancel', function (event) {
+    event.preventDefault();
+    closePanel();
+  });
   document.addEventListener('keydown', function (event) {
-    if (event.key === 'Escape' && !panel.hidden) return closePanel();
     // ← / → change chapter, except in form fields, with modifiers (Alt+← is
     // history) or with the comment panel open.
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     var url = event.key === 'ArrowLeft' ? R.prevUrl : event.key === 'ArrowRight' ? R.nextUrl : null;
-    if (!url || !panel.hidden) return;
+    if (!url || !panel.hidden || document.querySelector('dialog[open]')) return;
     var target = event.target;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
     window.location.href = url;
@@ -616,7 +713,7 @@
     placeholder: t('Add a comment'),
     submitLabel: t('Submit'),
     onSubmit: function (text, spoiler) { return postComment(text, null, null, spoiler).then(chapterCtx().reload); },
-  }) : loginPrompt());
+  }) : loginPrompt(null));
   document.getElementById('chapter-sort').addEventListener('change', function (event) {
     chapterSort = event.target.value;
     chapterCtx().reload();
@@ -731,6 +828,10 @@
   }
 
   var saveTimer = null;
+  window.addEventListener('bf-account-changed', function () {
+    positionArmed = false;
+    clearTimeout(saveTimer);
+  });
   window.addEventListener('scroll', function () {
     if (!positionArmed || saveTimer) return;
     saveTimer = setTimeout(function () { saveTimer = null; savePosition(false); }, 3000);
@@ -744,11 +845,10 @@
   var panelParam = params.get('panel');
   if (panelParam !== null && Number.isInteger(Number(panelParam)) && Number(panelParam) >= 0) {
     var panelBlock = document.querySelector('#chapter-content [data-p="' + Number(panelParam) + '"]');
-    if (panelBlock) panelBlock.scrollIntoView();
-    openPanel(Number(panelParam));
+    if (panelBlock) openPanel(Number(panelParam));
   }
 
-  /* ---------- reading settings: P badge toggle + tT font panel ---------- */
+  /* ---------- reading settings: comment badge toggle + tT font panel ---------- */
 
   var article = document.getElementById('chapter-content');
   var SETTINGS_KEY = 'bf-reader-settings';
@@ -925,23 +1025,31 @@
 
   // `block` just under the bars, again after images load unless the reader
   // moved; lastScrollY keeps the bars shown (coveredTop() then matches).
+  var jumpTarget;
+  var jumpCancelled = false;
+  function placeTarget() {
+    if (jumpCancelled || !jumpTarget.isConnected) return;
+    window.scrollTo(0, jumpTarget.getBoundingClientRect().top + window.scrollY - coveredTop() - 8);
+    lastScrollY = Math.max(0, window.scrollY);
+  }
   function jumpTo(block) {
-    var touched = false;
-    ['wheel', 'touchstart', 'keydown'].forEach(function (evt) {
-      window.addEventListener(evt, function () { touched = true; }, { passive: true, once: true });
-    });
-    var jump = function () {
-      window.scrollTo(0, block.getBoundingClientRect().top + window.scrollY - coveredTop() - 8);
-      lastScrollY = Math.max(0, window.scrollY);
-    };
-    jump();
-    window.addEventListener('load', function () { if (!touched) jump(); });
+    if (!jumpTarget) {
+      ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(function (evt) {
+        window.addEventListener(evt, function () { jumpCancelled = true; }, { passive: true, once: true });
+      });
+      window.addEventListener('load', placeTarget);
+    }
+    // The exact highlight may arrive after its paragraph has been placed.
+    jumpTarget = block;
+    placeTarget();
   }
 
   var searchPara = params.get('p');
   var searchBlock = searchPara !== null && /^\d+$/.test(searchPara)
     ? document.querySelector('#chapter-content [data-p="' + Number(searchPara) + '"]') : null;
-  if (searchBlock) {
+  if (panelBlock) {
+    jumpTo(panelBlock);
+  } else if (searchBlock) {
     positionArmed = false; // looking at a search result is not reading progress
     markSearchTerms(searchBlock, params.get('q') || '');
     jumpTo(searchBlock);
@@ -1003,6 +1111,10 @@
     });
   }
 
+  if (window.bookHighlights) {
+    window.bookHighlights({ article: article, api: api, t: t, reader: R, params: params, jumpTo: jumpTo });
+  }
+
   /* ---------- swipe left/right on touch screens: next/previous chapter ---------- */
 
   // A clear horizontal flick turns the page. Ignored at screen edges (Android
@@ -1017,7 +1129,7 @@
   function swipeAllowedNow() {
     var zoomed = window.visualViewport && window.visualViewport.scale > 1.01;
     var selecting = window.getSelection && String(window.getSelection()).length > 0;
-    return !zoomed && !selecting && panel.hidden && fontPanel.hidden;
+    return !zoomed && !selecting && panel.hidden && fontPanel.hidden && !document.querySelector('dialog[open]');
   }
 
   function swipeStartsOnControl(target) {

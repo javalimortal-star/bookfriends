@@ -1,0 +1,55 @@
+<%- include('partials/head') %>
+<section class="notebook">
+  <header class="collection-header">
+    <div>
+      <h1 class="section-title"><%= t('My highlights') %> <span class="section-count"><%= total %></span></h1>
+      <p class="hint"><%= t('Only you can see your highlights and notes.') %></p>
+    </div>
+    <% if (books.length) { %>
+      <form method="get" action="/highlights">
+        <select name="book" class="sort-select" aria-label="<%= t('Filter books') %>" onchange="this.form.submit()">
+          <option value=""><%= t('All books') %></option>
+          <% for (const b of books) { %>
+            <option value="<%= b.slug %>" <%= filter === b.slug ? 'selected' : '' %>><%= b.title %> (<%= b.count %>)</option>
+          <% } %>
+        </select>
+        <noscript><button class="btn" type="submit"><%= t('Search') %></button></noscript>
+      </form>
+    <% } %>
+  </header>
+  <% if (!total) { %>
+    <div class="empty-shelf">
+      <p><%= t('Select any passage as you read and choose Highlight to keep it here.') %></p>
+      <% if (filter) { %>
+        <a href="/book/<%= filter %>"><%= t('Open book') %> →</a>
+      <% } else { %>
+        <a href="/#library"><%= t('Open the library') %> →</a>
+      <% } %>
+    </div>
+  <% } %>
+  <% for (const mark of items) {
+    const link = '/book/' + mark.slug + '/' + mark.idx + '?peek=1&p=' + mark.startPara + '&highlight=' + mark.id;
+  %>
+    <article class="notebook-entry">
+      <div class="note-source">
+        <a href="/book/<%= mark.slug %>"><%= mark.title %></a>
+        <span><%= mark.chapterTitle %></span>
+      </div>
+      <blockquote><%= mark.quote %></blockquote>
+      <% if (mark.note) { %><p class="private-note"><%= mark.note %></p><% } %>
+      <footer>
+        <a href="<%= link %>"><%= t('Go to passage') %> →</a>
+        <a href="<%= link %>&amp;edit=1"><%= t('Edit highlight') %></a>
+        <span class="hint"><%= ago(mark.updated_at) %></span>
+      </footer>
+    </article>
+  <% } %>
+  <% if (pages > 1) { %>
+    <nav class="page-links">
+      <% if (page > 1) { %><a href="/highlights?book=<%= filter %>&amp;page=<%= page - 1 %>">‹ <%= t('Prev') %></a><% } %>
+      <span><%= page %> / <%= pages %></span>
+      <% if (page < pages) { %><a href="/highlights?book=<%= filter %>&amp;page=<%= page + 1 %>"><%= t('Next') %> ›</a><% } %>
+    </nav>
+  <% } %>
+</section>
+<%- include('partials/footer') %>

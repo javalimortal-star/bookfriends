@@ -20,7 +20,9 @@
   </header>
   <div class="book-act">
     <div class="book-page-actions">
-      <% if (read !== null) { %>
+      <% if (iFinished) { %>
+        <a class="btn" href="/book/<%= book.slug %>/0"><%= t('Read again') %></a>
+      <% } else if (read !== null) { %>
         <a class="btn" href="/book/<%= book.slug %>/<%= read %>"><%= t('Continue reading') %></a>
       <% } else { %>
         <a class="btn" href="/book/<%= book.slug %>/0"><%= t('Start reading') %></a>
@@ -34,11 +36,18 @@
           <span><%= t('Share') %></span>
         </button>
       <% } %>
-      <% if (read !== null) { %>
-        <span class="hint book-page-progress"><%= markTitle || t('Chapter {n}', { n: read + 1 }) %> · <%= read + 1 %>/<%= chapterTotal %></span>
+      <% if (iFinished) { %>
+        <span class="hint book-page-progress">✓ <%= t('Finished') %> · 100%</span>
+      <% } else if (read !== null) { %>
+        <span class="hint book-page-progress"><strong><%= percent(read + 1, chapterTotal) %>%</strong> · <%= markTitle || t('Chapter {n}', { n: read + 1 }) %> · <%= read + 1 %>/<%= chapterTotal %></span>
       <% } %>
     </div>
+    <%- include('partials/book-lists', { compact: false, canQueue: read === null && !iFinished }) %>
     <div class="book-page-links">
+      <% if (user && book.visibility === 'public') { %>
+        <a class="download-link" href="<%= plan ? '/club/' + plan.id : '/club?book=' + book.slug + '#new-plan' %>"><%= t('Reading club') %><%= plan ? ' · ' + t('This week') : '' %></a>
+      <% } %>
+      <% if (user) { %><a class="download-link" href="/highlights?book=<%= book.slug %>"><%= t('My highlights') %></a><% } %>
       <a class="download-link" href="/book/<%= book.slug %>/download" title="<%= t('Download the EPUB (works with Send to Kindle)') %>">⤓ <%= t('Download EPUB') %></a>
       <% if (user && user.role === 'owner') { %><a class="download-link" href="/book/<%= book.slug %>/edit">✎ <%= t('Edit details') %></a><% } %>
     </div>
@@ -97,7 +106,7 @@
               <span class="comment-avatar avatar-<%= r.tone %>" aria-hidden="true"><%= r.initial %></span>
               <div class="rating-main">
                 <div class="rating-head">
-                  <span class="comment-user"><%= r.name %></span>
+                  <% if (user) { %><a class="comment-user" href="/readers/<%= r.userId %>"><%= r.name %></a><% } else { %><span class="comment-user"><%= r.name %></span><% } %>
                   <% if (r.stars) { %><span class="stars" aria-label="<%= t.n('{count} star', '{count} stars', r.stars) %>"><%= stars(r.stars) %></span><% } else { %><span class="hint"><%= t('finished, no stars yet') %></span><% } %>
                   <span class="comment-time"><%= ago(r.updatedAt) %></span>
                 </div>
@@ -112,7 +121,7 @@
             <ul class="rating-list">
               <% for (const r of reviews) { %>
                 <li class="rating-item"><span class="comment-avatar avatar-<%= r.tone %>" aria-hidden="true"><%= r.initial %></span>
-                  <div class="rating-main"><span class="comment-user"><%= r.name %></span><p class="rating-review"><%= r.review %></p></div></li>
+                  <div class="rating-main"><% if (user) { %><a class="comment-user" href="/readers/<%= r.userId %>"><%= r.name %></a><% } else { %><span class="comment-user"><%= r.name %></span><% } %><p class="rating-review"><%= r.review %></p></div></li>
               <% } %>
             </ul>
           </details>
@@ -121,32 +130,6 @@
     </section>
   </div>
 </article>
-<script>
-  // Share: the phone's own share menu where there is one (the installed app
-  // has no address bar to copy from), else the link goes to the clipboard.
-  (function () {
-    var btn = document.querySelector('[data-share]');
-    if (!btn) return;
-    var label = btn.querySelector('span');
-    var url = location.origin + location.pathname;
-    function copy() {
-      var shown = function () {
-        var was = label.textContent;
-        label.textContent = btn.dataset.copied;
-        setTimeout(function () { label.textContent = was; }, 2000);
-      };
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(url).then(shown, function () { window.prompt(btn.dataset.prompt, url); });
-      } else {
-        window.prompt(btn.dataset.prompt, url);
-      }
-    }
-    btn.addEventListener('click', function () {
-      if (!navigator.share) return copy();
-      navigator.share({ title: document.title, text: btn.dataset.text, url: url }).catch(function (err) {
-        if (err && err.name !== 'AbortError') copy(); // cancelled on purpose: nothing to do
-      });
-    });
-  })();
-</script>
+<% if (user) { %><script src="/js/lists.js?v=<%= assetVersion %>"></script><% } %>
+<script src="/js/share.js?v=<%= assetVersion %>"></script>
 <%- include('partials/footer') %>

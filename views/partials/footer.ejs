@@ -44,6 +44,29 @@
     window.addEventListener('online', syncOnline);
     window.addEventListener('offline', syncOnline);
 
+    // A notebook or a chapter can still be open in another tab after
+    // sign-out. Clear the old reader's view before the next person uses it,
+    // including when Back restores a page from the browser's memory.
+    var account = <%- typeof offlinePage !== 'undefined' && offlinePage ? 'null' : JSON.stringify(user ? String(user.id) : '') %>;
+    var activeKey = 'bf-active-account';
+    if (account !== null && !window.__BF_SAVED_COPY__) {
+      try { localStorage.setItem(activeKey, account); } catch (e) { /* private mode */ }
+    }
+    function checkAccount() {
+      var current;
+      try { current = localStorage.getItem(activeKey); } catch (e) { return; }
+      if (current === null || current === account) return;
+      window.dispatchEvent(new Event('bf-account-changed'));
+      document.body.replaceChildren();
+      location.replace('/login');
+    }
+    if (account) {
+      window.addEventListener('storage', function (event) {
+        if (event.key === activeKey) checkAccount();
+      });
+      window.addEventListener('pageshow', checkAccount);
+    }
+
     if (!('serviceWorker' in navigator)) return;
     <% if (!swEnabled) { %>
     // SW_DISABLED=1 on the server: remove the worker and everything it saved
@@ -63,7 +86,6 @@
     // and private books (and this device's notifications were theirs).
     // null on the offline page: it is saved logged out, whoever is reading.
     var KEY = 'bf-sw-account';
-    var account = <%- typeof offlinePage !== 'undefined' && offlinePage ? 'null' : JSON.stringify(user ? String(user.id) : '') %>;
     var previous = null;
     var remembered = true;
     try { previous = localStorage.getItem(KEY); } catch (e) { remembered = false; }

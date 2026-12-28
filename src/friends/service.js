@@ -16,6 +16,7 @@ function friendsProgress(viewer, { bookId = null } = {}) {
     JOIN users u ON u.id = bm.user_id
     JOIN books b ON b.id = bm.book_id
     WHERE bm.user_id != @viewer AND u.share_progress = 1
+      AND NOT EXISTS (SELECT 1 FROM book_ratings r WHERE r.book_id = bm.book_id AND r.user_id = bm.user_id)
       AND (b.visibility = 'public' OR @owner = 1)
       AND (@book IS NULL OR bm.book_id = @book)
     ORDER BY bm.updated_at DESC
