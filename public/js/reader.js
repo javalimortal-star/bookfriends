@@ -863,7 +863,7 @@
   };
   // 20/24 px matches Wuxiaworld as the owner reads it; `v` marks settings saved since.
   var SETTINGS_VERSION = 2;
-  var DEFAULTS = { font: 'opensans', size: 20, lh: 24, contrast: 'normal', badges: true, theme: 'dark', v: SETTINGS_VERSION };
+  var DEFAULTS = { font: 'opensans', publisher: true, size: 20, lh: 24, contrast: 'normal', badges: true, theme: 'dark', v: SETTINGS_VERSION };
   var OLD_DEFAULT_SIZE = 18;
   var OLD_DEFAULT_LH = 30;
 
@@ -874,6 +874,8 @@
     Object.keys(DEFAULTS).forEach(function (key) {
       merged[key] = stored[key] !== undefined ? stored[key] : DEFAULTS[key];
     });
+    // Earlier versions saved Open Sans even when nobody touched the picker.
+    if (stored.publisher === undefined && merged.font !== DEFAULTS.font) merged.publisher = false;
     var legacySize = Number(localStorage.getItem('bf-font-size'));
     if (stored.size === undefined && legacySize) merged.size = legacySize;
     // Older saves: exactly the old 18/30 defaults means "never changed".
@@ -892,9 +894,27 @@
   var fontPanel = document.getElementById('font-panel');
   var fontToggle = document.getElementById('font-toggle');
   var badgesToggle = document.getElementById('badges-toggle');
+  var publisherButton = document.querySelector('[data-typography-src]');
+  var loadingFonts;
 
   function applySettings() {
-    article.style.fontFamily = FONTS[settings.font] || FONTS.opensans;
+    var publisher = !!(publisherButton && settings.publisher && window.loadBookFonts);
+    article.classList.toggle('book-fonts', publisher);
+    article.style.setProperty('--reader-font', FONTS[settings.font] || FONTS.opensans);
+    article.style.setProperty('--reader-size', settings.size + 'px');
+    article.style.setProperty('--reader-leading', settings.lh + 'px');
+    if (publisher && !loadingFonts) {
+      loadingFonts = window.loadBookFonts(publisherButton.dataset.typographySrc, R.bookStyles).then(function () {
+        if (jumpTarget) placeTarget();
+      }).catch(function () {
+        // Offline without the book's fonts, or an unsupported EPUB. Keep the
+        // saved preference for the next visit and use the regular font here.
+        publisherButton.remove();
+        publisherButton = null;
+        applySettings();
+        if (jumpTarget) placeTarget();
+      });
+    }
     article.style.fontSize = settings.size + 'px';
     article.style.lineHeight = settings.lh + 'px';
     document.body.classList.toggle('badges-off', !settings.badges);
@@ -902,7 +922,9 @@
     document.getElementById('size-value').textContent = String(settings.size);
     document.getElementById('lh-value').textContent = String(settings.lh);
     document.querySelectorAll('.font-choice').forEach(function (btn) {
-      btn.classList.toggle('active', btn.getAttribute('data-font') === settings.font);
+      var active = btn.getAttribute('data-font') === (publisher ? 'publisher' : settings.font);
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
     });
     document.getElementById('contrast-normal').classList.toggle('active', settings.contrast !== 'high');
     document.getElementById('contrast-high').classList.toggle('active', settings.contrast === 'high');
@@ -941,7 +963,11 @@
   });
 
   document.querySelectorAll('.font-choice').forEach(function (btn) {
-    btn.addEventListener('click', function () { update('font', btn.getAttribute('data-font')); });
+    btn.addEventListener('click', function () {
+      var font = btn.getAttribute('data-font');
+      if (font !== 'publisher') settings.font = font;
+      update('publisher', font === 'publisher');
+    });
   });
   document.getElementById('size-minus').addEventListener('click', function () { update('size', Math.max(12, settings.size - 1)); });
   document.getElementById('size-plus').addEventListener('click', function () { update('size', Math.min(28, settings.size + 1)); });

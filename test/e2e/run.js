@@ -1,4 +1,4 @@
-// Browser tests: npm run e2e [section ...]  (sections: pages speed feed previews reader books layout notes share about backups offline community)
+// Browser tests: npm run e2e [section ...]  (sections: pages speed feed previews reader books layout notes share about backups offline typography community)
 // A throwaway server and headless Chromium; screenshots go to $E2E_SHOTS if set.
 const fs = require('fs');
 const { spawnSync } = require('node:child_process');
@@ -417,6 +417,10 @@ const sections = {
     check(cached.includes('/logo.webp') && cached.includes('/offline'), `offline: worker saved the logo and the offline page (${cached.length} entries)`);
     check(cached.includes(`/book/${seed.pub}/4`), 'offline: next chapters saved');
     await ctx.close();
+  },
+
+  async typography() {
+    await require('./typography')({ browser, srv, seed, check, shot });
   },
 };
 

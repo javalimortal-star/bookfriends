@@ -36,4 +36,35 @@ function writeMadeUpEpub() {
   return file;
 }
 
-module.exports = { writeMadeUpEpub };
+// A typeset book with the same body, heading and leading span in one file.
+// The notes use a different stylesheet. Browser tests supply real font bytes.
+function writeTypesetEpub(serif = Buffer.from('OTTOserif'), script = Buffer.from('wOFFscript')) {
+  const file = writeMadeUpEpub();
+  const zip = new AdmZip(file);
+  const replace = (name, from, to) => zip.updateFile(name, Buffer.from(zip.readAsText(name).replace(from, to)));
+  replace('OEBPS/content.opf', '</manifest>', `
+    <item id="f1" href="Fonts/Body%20Text.otf" media-type="font/otf"/>
+    <item id="f2" href="Fonts/Script.woff" media-type="font/woff"/>
+    <item id="sheet" href="Styles/main.css" media-type="text/css"/>
+    <item id="faces" href="Styles/faces.css" media-type="text/css"/></manifest>`);
+  replace('OEBPS/book.xhtml', '</head><body>', '<link rel="stylesheet" href="Styles/main.css"/></head><body class="print">');
+  replace('OEBPS/book.xhtml', '<h3 id="c1">Chapter 1</h3><p>One a.', '<h3 class="title" id="c1">Chapter 1</h3><p class="first"><span class="lead">One</span> a.');
+  zip.addFile('OEBPS/Styles/main.css', Buffer.from(`
+    @import "faces.css";
+    .print { font-family: "body text", serif; font-size: 1em }
+    h3.title, .lead { font-family: Script, sans-serif; font-size: 1.66em; font-weight: normal }
+    h3.title { text-align: center }
+    .first { text-align: justify; text-indent: 1em }
+  `));
+  zip.addFile('OEBPS/Styles/faces.css', Buffer.from(`
+    @font-face { font-family: "Body Text"; src: url('../Fonts/Body%20Text.otf') }
+    @font-face { font-family: Script; src: local("Script"), url(../Fonts/Script.woff) format("woff") }
+    @font-face { font-family: Script; font-style: italic; src: url(../Fonts/Script.woff) }
+  `));
+  zip.addFile('OEBPS/Fonts/Body Text.otf', serif);
+  zip.addFile('OEBPS/Fonts/Script.woff', script);
+  zip.writeZip(file);
+  return file;
+}
+
+module.exports = { writeMadeUpEpub, writeTypesetEpub };

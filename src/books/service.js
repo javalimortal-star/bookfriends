@@ -23,6 +23,39 @@ function bookDir(bookId) {
   return nodePath.join(DATA_DIR, 'books', String(bookId));
 }
 
+const typographyFile = bookId => nodePath.join(bookDir(bookId), 'typography-v1.json');
+const stylesFile = bookId => nodePath.join(bookDir(bookId), 'chapter-styles-v1.json');
+const hasTypography = bookId => fs.existsSync(stylesFile(bookId)) && fs.existsSync(typographyFile(bookId));
+
+// Keep the small chapter index separate. A font used on one page (e.g. the
+// colophon) should not require downloading fonts on the other 1,400 pages.
+function chapterStyles(bookId, idx) {
+  if (!hasTypography(bookId)) return null;
+  try {
+    const { chapters, sheets } = JSON.parse(fs.readFileSync(stylesFile(bookId), 'utf8'));
+    const css = (chapters[idx] || []).map(i => sheets[i]).join('\n');
+    return css.includes('font-family:BFBook') ? css : null;
+  } catch {
+    return null;
+  }
+}
+
+// Separate from the chapters: backfilling old books must leave their stable
+// paragraph numbers, note offsets, and chapter IDs exactly as they were.
+function saveTypography(bookId, typography) {
+  if (!typography) return;
+  const { resources, fonts, sheets, chapters } = typography;
+  for (const [target, data] of [[typographyFile(bookId), { resources, fonts }], [stylesFile(bookId), { sheets, chapters }]]) {
+    const temp = target + '.' + process.pid;
+    try {
+      fs.writeFileSync(temp, JSON.stringify(data), { mode: 0o600 });
+      fs.renameSync(temp, target);
+    } finally {
+      fs.rmSync(temp, { force: true });
+    }
+  }
+}
+
 function createBookFromEpub(epubPath, ownerId) {
   const parsed = parseEpub(epubPath);
   const slug = slugify(parsed.title);
@@ -49,6 +82,7 @@ function createBookFromEpub(epubPath, ownerId) {
   fs.mkdirSync(imagesDir, { recursive: true });
   // Keep the source EPUB so readers can download it (e.g. Send to Kindle).
   fs.copyFileSync(epubPath, nodePath.join(bookDir(bookId), 'book.epub'));
+  saveTypography(bookId, parsed.typography);
   for (const image of parsed.images) {
     const data = parsed.readZipEntry(image.zipPath);
     if (data) fs.writeFileSync(nodePath.join(imagesDir, nodePath.basename(image.name)), data);
@@ -124,4 +158,5 @@ function chapterTitle(bookId, idx) {
 module.exports = {
   createBookFromEpub, deleteBook, getShelf, getBookBySlug, getBookById,
   getChapter, getChapterById, chapterCount, chapterList, chapterTitle, bookDir,
+  typographyFile, hasTypography, saveTypography, chapterStyles,
 };

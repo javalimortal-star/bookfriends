@@ -2,6 +2,7 @@ const path = require('path').posix;
 const AdmZip = require('adm-zip');
 const cheerio = require('cheerio');
 const { sanitizeChapterHtml } = require('./sanitize');
+const { buildTypography } = require('./typography');
 
 // Chapter img srcs are rewritten to `${MEDIA_BASE_PLACEHOLDER}/<name>`;
 // the persistence layer replaces the placeholder once the book id is known.
@@ -171,6 +172,11 @@ function sliceFile(fileXhtml, anchors) {
 
   return {
     lead: html(0, first),
+    document: {
+      bodyClasses: ($('body').attr('class') || '').split(/\s+/).filter(Boolean),
+      styles: $('head link[rel~="stylesheet"][href], head style').toArray().map(el =>
+        el.tagName === 'link' ? { href: $(el).attr('href') } : { css: $(el).text() }),
+    },
     slices: starts.map((start, i) => {
       let end = blocks.length;
       if (i + 1 < anchors.length) end = starts[i + 1] > start ? starts[i + 1] : start + 1;
@@ -334,11 +340,13 @@ function parseEpub(epubPath) {
     .filter((item) => item.properties.split(/\s+/).includes('nav'))
     .map((item) => path.normalize(path.join(opfDir, item.href))));
   const pieces = [];
+  const documents = new Map();
   let open = -1;
   for (const file of files) {
     const anchors = byFile.get(file) || [];
     if (!zipEntry(zip, file) || (!anchors.length && (open === -1 || navDocs.has(file)))) continue;
-    const { lead, slices, last } = sliceFile(zipEntryText(zip, file), anchors);
+    const { lead, slices, last, document } = sliceFile(zipEntryText(zip, file), anchors);
+    documents.set(file, document);
     if (lead.trim()) pieces.push({ file, chapter: open !== -1 ? open : anchors[0].order, html: lead });
     anchors.forEach((anchor, i) => pieces.push({ file, chapter: anchor.order, html: slices[i] }));
     if (anchors.length) open = anchors[last].order;
@@ -356,7 +364,15 @@ function parseEpub(epubPath) {
     return { title: point.title, contentHtml: html, paraCount };
   });
 
+  let typography = null;
+  try {
+    typography = buildTypography(zip, $opf, manifest, opfDir, documents, pieces, chapters.length);
+  } catch (err) {
+    // A corrupt optional font or stylesheet must not prevent reading the book.
+    console.warn('EPUB typography unavailable:', err.message);
+  }
   return {
+    typography,
     title,
     author,
     cover,

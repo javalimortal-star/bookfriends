@@ -9,7 +9,7 @@ Live at **[bookfriends.com.br](https://bookfriends.com.br)** · English · Portu
 ## What it does
 
 **Reading**
-- A Wuxiaworld-style reader for EPUB books: dark, light and sepia themes, six fonts, adjustable text size and line spacing.
+- The EPUB reader keeps the publisher's embedded fonts for headings, passages and body text. Use **tT → Book fonts** to restore them after choosing one of the six reader fonts. Text size, line spacing, contrast and dark, light and sepia themes work in both modes.
 - Your place is saved down to the paragraph. **My bookmarks** lists active books by recent activity. Tap a cover there to resume, or swipe (← →) in the reader to change chapters.
 - Search the shelf by title, author or series. Combine filters with a search, even on a previously saved offline shelf. Opening a book moves it from **Want to read** to **Reading now**. Favorites stay on your list across reading states.
 - Select text to highlight a passage and add a private note. The paragraph bubble also lets you highlight the whole paragraph. Open **My highlights** to filter by book, revisit, edit or delete. Highlights and notes need a connection and stay out of the offline chapter cache.
@@ -77,7 +77,13 @@ npm run lint
 npm run e2e      # browser tests on a throwaway server (first: npx playwright-core install chromium-headless-shell)
 ```
 
-Use `npm run e2e -- community` to run the browser scenarios for personal shelves, highlights, profiles and shared reading. The test suites use disposable databases.
+Use `npm run e2e -- community` to run the browser scenarios for personal shelves, highlights, profiles and shared reading. Run `npm run e2e -- typography` to check rendered glyphs, private book access, font selection and offline reading. This test uses local serif and monospace fonts (on Linux, via `fc-match`). The test suites use disposable databases.
+
+### Fonts in existing books
+
+New uploads include supported TTF, OTF, WOFF and WOFF2 fonts referenced by EPUB stylesheets. Run `node scripts/typography.js` once for books already in the library, or pass one or more book slugs. The command reads the saved EPUBs, writes private font resources and a chapter style index for each supported book and skips those already processed. Chapter HTML, paragraph numbers, reading positions, comments and highlights stay in place.
+
+Only selected text properties from linked and embedded stylesheets apply inside the chapter. [Foliate](https://github.com/johnfactotum/foliate-js) resolves the embedded resources in the browser. The reader falls back to the selected font when an EPUB lacks usable fonts.
 
 Tables for lists, highlights, reactions, goals and club plans are added automatically at startup. Existing bookmarks and completion records carry over. The shared calendar uses Monday through Sunday in `America/Sao_Paulo`. Set `BOOKFRIENDS_TZ` to another IANA time zone to change the group's calendar and goal boundaries.
 

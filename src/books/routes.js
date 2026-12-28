@@ -205,6 +205,7 @@ router.get('/book/:slug/:idx', (req, res) => {
   }
 
   res.render('reader', {
+    bookStyles: books.chapterStyles(book.id, idx),
     finished: req.user ? !!ratings.mine(req.user.id, book.id) : false,
     title: `${chapter.title} — ${book.title}`,
     og: { title: `${chapter.title} — ${book.title}`, description: req.t('Read it with your friends on BookFriends.'), image: book.cover_path ? req.app.locals.coverUrl(book) : null },

@@ -28,7 +28,7 @@ var ICON = '/android-chrome-192x192.png';
 // flows, the language switch's redirect, downloads, the backup, health checks.
 var PASS_THROUGH = /^\/(?:api|auth|lang)(?:\/|$)|^\/backup|^\/(?:healthz|logout|sw\.js)$|^\/book\/[^/]+\/download$/;
 var CHAPTER = /^\/book\/([^/]+)\/(\d+)$/;
-var MEDIA = /^\/media\/book\/\d+\/(?:cover|img\/[^/]+)$/;
+var MEDIA = /^\/media\/book\/\d+\/(?:cover|img\/[^/]+|typography-v1\.json)$/;
 var ICON_FILE = /^\/(?:favicon[^/]*|android-chrome-[^/]+|apple-touch-icon[^/]*|logo\.webp)$/;
 var FINGERPRINTED = /^\/(?:css|js)\//; // with ?v=<hash> they never change
 var FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
@@ -50,6 +50,9 @@ self.addEventListener('install', function (event) {
       OFFLINE_URL,
       '/css/app.css?v=' + ASSET_VERSION,
       '/js/reader.js?v=' + ASSET_VERSION,
+      '/js/typography.js?v=' + ASSET_VERSION,
+      '/js/epub/' + ASSET_VERSION + '/epub.js',
+      '/js/epub/' + ASSET_VERSION + '/epubcfi.js',
       '/js/share.js?v=' + ASSET_VERSION,
       '/js/shelf.js?v=' + ASSET_VERSION,
       '/js/lists.js?v=' + ASSET_VERSION,
@@ -90,7 +93,8 @@ self.addEventListener('fetch', function (event) {
     return;
   }
   if (MEDIA.test(path)) event.respondWith(cacheFirst(event, MEDIA_CACHE, MAX_MEDIA, false));
-  else if (ICON_FILE.test(path) || (FINGERPRINTED.test(path) && url.searchParams.has('v'))) {
+  else if (ICON_FILE.test(path) || path.startsWith('/js/epub/' + ASSET_VERSION + '/') ||
+           (FINGERPRINTED.test(path) && url.searchParams.has('v'))) {
     event.respondWith(cacheFirst(event, STATIC_CACHE, 0, false));
   }
 });
@@ -323,7 +327,7 @@ function prefetchAfter(path) {
 // Book illustrations in a prefetched chapter (a no-op for most chapters), or
 // the covers on the shelf, while budget.images lasts.
 function saveImages(html, budget) {
-  var re = /src="(\/media\/book\/\d+\/(?:cover|img\/[^"]+))"/g;
+  var re = /src="(\/media\/book\/\d+\/(?:cover|img\/[^"]+|typography-v1\.json))"/g;
   var urls = [];
   var m;
   while ((m = re.exec(html))) {

@@ -93,8 +93,11 @@
 <div id="font-panel" class="font-panel" hidden>
   <div class="font-panel-label"><%= t('Font') %></div>
   <div class="font-grid">
-    <button type="button" class="font-choice" data-font="opensans">Opensans</button>
-    <button type="button" class="font-choice" data-font="sourceserif">Source serif</button>
+    <% if (bookStyles) { %>
+      <button type="button" class="font-choice" data-font="publisher" data-typography-src="/media/book/<%= book.id %>/typography-v1.json"><%= t('Book fonts') %></button>
+    <% } %>
+    <button type="button" class="font-choice" data-font="opensans">Open Sans</button>
+    <button type="button" class="font-choice" data-font="sourceserif">Source Serif</button>
     <button type="button" class="font-choice" data-font="inter">Inter</button>
     <button type="button" class="font-choice" data-font="merriweather">Merriweather</button>
     <button type="button" class="font-choice" data-font="lato">Lato</button>
@@ -150,6 +153,7 @@
     chapterId: <%= chapter.id %>,
     bookId: <%= book.id %>,
     chapterIdx: <%= chapter.idx %>,
+    bookStyles: <%- JSON.stringify(bookStyles).replace(/</g, '\\u003c') %>,
     prevUrl: <%- JSON.stringify(prevIdx !== null ? '/book/' + book.slug + '/' + prevIdx : null) %>,
     nextUrl: <%- JSON.stringify(nextIdx !== null ? '/book/' + book.slug + '/' + nextIdx : null) %>,
     bookmark: <%- JSON.stringify(bookmark) %>,
@@ -161,5 +165,6 @@
 <%- include('partials/reader-highlights') %>
 <script src="/js/highlights.js?v=<%= assetVersion %>"></script>
 <script src="/js/share.js?v=<%= assetVersion %>"></script>
+<% if (bookStyles) { %><script src="/js/typography.js?v=<%= assetVersion %>"></script><% } %>
 <script src="/js/reader.js?v=<%= assetVersion %>"></script>
 <%- include('partials/footer') %>

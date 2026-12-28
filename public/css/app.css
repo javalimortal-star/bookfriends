@@ -381,7 +381,16 @@ a:hover { text-decoration: underline; }
 .chapter-arrow.disabled { opacity: 0.35; pointer-events: none; }
 
 /* the reader's default size (reader.js DEFAULTS), so the page renders right before the script runs */
-.chapter-content { font-size: 20px; line-height: 24px; }
+.chapter-content { font-size: 20px; line-height: 24px; font-family: var(--reader-font, inherit); }
+.chapter-content.book-fonts { --book-size-limit: calc(var(--reader-size) * 1.4); overflow-wrap: anywhere; }
+.chapter-content.book-fonts :is(h1,h2,h3,h4,h5,h6) { line-height: 1.2; }
+/* An inline flourish shares the baseline of the sentence around it.
+   Decorative chapter headings have more room on a wide screen. */
+.chapter-content.book-fonts p :is(span,em,i,b,strong,a) { --book-size-limit: var(--reader-size); }
+@media (max-width: 600px) {
+  .chapter-content.book-fonts { --book-size-limit: calc(var(--reader-size) * 1.2); }
+  .chapter-content.book-fonts :is(h1,h2) { max-width: 90%; margin-inline: auto; }
+}
 /* paragraph gap as on Wuxiaworld (their 1.25em, measured from the owner's screenshot) */
 .chapter-content p { margin: 1.25em 0; }
 .chapter-content h1, .chapter-content h2, .chapter-content h3 { color: var(--text-strong); }
@@ -402,6 +411,7 @@ a:hover { text-decoration: underline; }
 /* the comment count sits after the paragraph's last word (Wuxiaworld-style),
    so the text can use the full width instead of leaving a column for it */
 .para-badge {
+  font-family: var(--font-ui); font-style: normal; text-indent: 0; font-variant: normal;
   display: inline-flex; align-items: center; justify-content: center;
   vertical-align: middle; position: relative; top: -0.08em; margin-left: 0.45em;
   min-width: 1.45rem; height: 1.3rem; padding: 0 0.4rem; line-height: 1;
@@ -575,6 +585,9 @@ body.panel-open { overflow: hidden; }
   position: fixed; bottom: 3.6rem; left: 50%; transform: translateX(-50%);
   bottom: calc(3.6rem + env(safe-area-inset-bottom, 0px));
   width: 340px; max-width: calc(100vw - 1.6rem); z-index: 60;
+  max-height: calc(100vh - 5rem);
+  max-height: calc(100dvh - 5rem - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px));
+  overflow-y: auto; overscroll-behavior: contain;
   background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
   padding: 1.1rem; box-shadow: var(--shadow);
   display: flex; flex-direction: column; gap: 0.8rem;
@@ -587,6 +600,7 @@ body.panel-open { overflow: hidden; }
   color: var(--text); padding: 0.45rem 0.6rem; cursor: pointer; font-size: 0.85rem;
 }
 .font-choice.active { border-color: var(--accent); color: var(--link); background: var(--accent-soft); }
+.font-choice[data-font="publisher"] { grid-column: 1 / -1; }
 .font-choice[data-font="opensans"] { font-family: "Open Sans", sans-serif; }
 .font-choice[data-font="sourceserif"] { font-family: "Source Serif 4", Georgia, serif; }
 .font-choice[data-font="inter"] { font-family: "Inter", sans-serif; }

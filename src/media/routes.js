@@ -9,6 +9,7 @@ const router = express.Router();
 const MIME = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.gif': 'image/gif', '.svg': 'image/svg+xml', '.webp': 'image/webp',
+  '.json': 'application/json',
 };
 
 // Book assets are never served via express.static: every request passes the
@@ -25,7 +26,9 @@ function sendBookFile(req, res, book, filePath) {
     res.set('Content-Security-Policy', "default-src 'none'; sandbox");
     // Book media never changes for a given book id (written once at upload);
     // 'private' because access is permission-checked, so only browsers cache.
-    res.set('Cache-Control', 'private, max-age=2592000, immutable');
+    // Private book data must not survive logout in the shared HTTP cache.
+    // The offline worker keeps an account-specific copy and purges on logout.
+    res.set('Cache-Control', book.visibility === 'public' ? 'private, max-age=2592000, immutable' : 'private, no-store');
     res.set('Content-Type', MIME[nodePath.extname(resolved).toLowerCase()] || 'application/octet-stream');
     fs.createReadStream(resolved).pipe(res);
   });
@@ -36,6 +39,12 @@ router.get('/media/book/:id/img/:name', (req, res) => {
   if (!book) return res.status(404).end();
   const name = nodePath.basename(req.params.name);
   sendBookFile(req, res, book, nodePath.join(books.bookDir(book.id), 'images', name));
+});
+
+router.get('/media/book/:id/typography-v1.json', (req, res) => {
+  const book = books.getBookById(Number(req.params.id));
+  if (!book) return res.status(404).end();
+  sendBookFile(req, res, book, books.typographyFile(book.id));
 });
 
 router.get('/media/book/:id/cover', (req, res) => {

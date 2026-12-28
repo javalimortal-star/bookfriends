@@ -40,13 +40,27 @@ app.use(express.json());
 // Templates fingerprint static assets as ?v=<content hash>, so production can
 // cache them long-term and a deploy still busts the cache (new hash, new URL).
 const fingerprinted = [
-  'css/app.css', 'css/about.css', 'js/reader.js', 'js/share.js', 'js/shelf.js', 'js/lists.js',
+  'css/app.css', 'css/about.css', 'js/reader.js', 'js/typography.js', 'js/share.js', 'js/shelf.js', 'js/lists.js',
   'js/highlights.js', 'js/push.js', 'js/about.js', 'logo.webp', 'og-image.jpg',
   ...fs.readdirSync(path.join(__dirname, 'public', 'img', 'about')).sort().map((name) => `img/about/${name}`),
 ];
 const assetHash = crypto.createHash('md5');
 for (const file of fingerprinted) assetHash.update(fs.readFileSync(path.join(__dirname, 'public', file)));
+// The two browser modules used for EPUB fonts, including their MIT notice.
+// A versioned directory also fingerprints the relative import of epubcfi.js.
+const foliateDir = path.dirname(require.resolve('foliate-js/epub.js'));
+const notice = fs.readFileSync(path.join(foliateDir, 'LICENSE'), 'utf8');
+const modules = ['epub.js', 'epubcfi.js'].map(file => {
+  const source = '/*\n' + notice + '\n*/\n' + fs.readFileSync(path.join(foliateDir, file), 'utf8');
+  assetHash.update(source);
+  return { file, source };
+});
 app.locals.assetVersion = assetHash.digest('hex').slice(0, 10);
+for (const { file, source } of modules) {
+  app.get('/js/epub/' + app.locals.assetVersion + '/' + file, (req, res) => {
+    res.set('Cache-Control', 'public, max-age=2592000, immutable').type('js').send(source);
+  });
+}
 // Offline reading + phone notifications (public/sw.js); SW_DISABLED=1 turns it off.
 app.locals.swEnabled = process.env.SW_DISABLED !== '1';
 app.locals.googleEnabled = require('./src/auth/google').enabled;
