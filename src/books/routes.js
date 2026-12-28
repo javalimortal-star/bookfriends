@@ -204,8 +204,11 @@ router.get('/book/:slug/:idx', (req, res) => {
     }
   }
 
+  const bookStyles = books.chapterStyles(book.id, idx);
   res.render('reader', {
-    bookStyles: books.chapterStyles(book.id, idx),
+    bookStyles,
+    hasBookFonts: bookStyles?.includes('font-family:BFBook'),
+    hasBookLayout: bookStyles?.includes('#chapter-content.book-layout'),
     finished: req.user ? !!ratings.mine(req.user.id, book.id) : false,
     title: `${chapter.title} — ${book.title}`,
     og: { title: `${chapter.title} — ${book.title}`, description: req.t('Read it with your friends on BookFriends.'), image: book.cover_path ? req.app.locals.coverUrl(book) : null },

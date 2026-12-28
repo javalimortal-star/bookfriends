@@ -1,9 +1,10 @@
 const path = require('node:path').posix;
 const postcss = require('postcss');
+const { FORMAT_ROOT, formattingRules, inlineFormatting, elementStyle } = require('./formatting');
 
 // Never pass the book's CSS to the site. Rebuild a small set of text rules,
 // scoped to the chapter, using generated family names and book-local assets.
-const ROOT = '#chapter-content.book-fonts';
+const FONT_ROOT = '#chapter-content.book-fonts';
 const FONT = /\.(ttf|otf|woff2?)$/i;
 const MB = 1024 * 1024;
 
@@ -26,19 +27,32 @@ const faceWeight = s => /^(normal|bold|[1-9]00)$/.test(s) ? s : null;
 // A common EPUB pattern is a <body class="calibre">. The importer's article
 // replaces that body, so its rules need to apply to the article itself.
 function selectorsFor(selector, bodyClasses) {
-  const parts = selector.trim().split(/\s+/);
-  if (selector.length > 160 || parts.length > 4) return [];
-  for (const part of parts) {
-    const [tag, ...classes] = part.split('.');
-    if (tag && !/^(html|body|h[1-6]|p|div|span|blockquote|strong|b|em|i|small|a|figcaption)$/.test(tag)) return [];
-    if (classes.some(c => !/^[-_a-zA-Z][-\w]*$/.test(c) || c === 'para-badge')) return [];
+  if (!selector || selector.length > 160) return [];
+  const parts = selector.replace(/([>+])/g, ' $1 ').trim().split(/\s+/);
+  if (parts.length > 7) return [];
+  const combinator = part => part === '>' || part === '+';
+  for (const [i, part] of parts.entries()) {
+    if (combinator(part)) {
+      if (!i || i === parts.length - 1 || combinator(parts[i - 1])) return [];
+      continue;
+    }
+    const simple = part.replace(/:(first|last)-(child|of-type)$/, '');
+    if (!simple) return [];
+    const [tag, ...classes] = simple.split('.');
+    if (tag && !/^(html|body|h[1-6]|p|div|span|blockquote|strong|b|em|i|small|a|figcaption|figure|hr)$/.test(tag)) return [];
+    if (classes.some(c => !/^[-_a-zA-Z][-\w]*$/.test(c) || /^(nav|para-badge|font-panel|reader-bottombar|comment-panel)$/.test(c))) return [];
   }
-  if (parts[0] === 'html' && parts.length > 1) parts.shift();
+  if (parts[0] === 'html' && parts.length > 1) {
+    parts.shift();
+    if (parts[0] === '+') return [];
+    if (parts[0] === '>') parts.shift();
+  }
   const [tag, ...classes] = parts[0].split('.');
   const root = tag === 'body' || tag === 'html';
-  const result = root ? [] : [ROOT + ' ' + parts.join(' ')];
-  if ((root || !tag) && classes.every(c => bodyClasses.includes(c))) {
-    result.push([ROOT, ...parts.slice(1)].join(' '));
+  const result = root ? [] : [' ' + parts.join(' ')];
+  // "p + p" stays inside the article. "body + p" would select outside it.
+  if (parts[1] !== '+' && (root || !tag) && classes.every(c => bodyClasses.includes(c))) {
+    result.push(['', ...parts.slice(1)].join(' '));
   }
   return result;
 }
@@ -55,9 +69,7 @@ function textRules(rule, families) {
       font = postcss.list.comma(value).map(name => families.get(familyKey(name))).find(Boolean);
     } else if ((prop === 'font-style' && faceStyle(value)) ||
                (prop === 'font-weight' && faceWeight(value)) ||
-               (prop === 'font-variant' && value === 'small-caps') ||
-               (prop === 'text-align' && /^(left|right|center|justify|start|end)$/.test(value)) ||
-               (prop === 'text-indent' && /^(0|(?:[01](?:\.\d{1,4})?|2)em)$/.test(value))) {
+               (prop === 'font-variant' && value === 'small-caps')) {
       out.push(prop + ':' + value);
     } else if (prop === 'font-size' && /^\d{0,3}\.?\d{1,6}(em|%)$/.test(value)) {
       size = parseFloat(value) / (value.endsWith('%') ? 100 : 1);
@@ -98,9 +110,8 @@ function fontResources(zip, $opf, fonts, faces) {
   return resources;
 }
 
-function buildTypography(zip, $opf, manifest, opfDir, documents, pieces, count) {
+function buildTypography(zip, $opf, manifest, opfDir, documents, pieces, parts, content) {
   const files = new Set([...manifest.values()].map(item => path.join(opfDir, item.href)));
-  if (![...files].some(file => FONT.test(file))) return null;
   const sources = new Map();
   const fonts = Object.create(null);
   const families = new Map();
@@ -174,7 +185,6 @@ function buildTypography(zip, $opf, manifest, opfDir, documents, pieces, count) 
     }
     docs.set(file, rules);
   }
-  if (!faces.size) return null;
   const sheets = [];
   const byDoc = new Map();
   const compiled = new Map();
@@ -190,28 +200,43 @@ function buildTypography(zip, $opf, manifest, opfDir, documents, pieces, count) 
       if (!cache.has(key)) {
         const css = [];
         for (const rule of rules) {
-          const declarations = textRules(rule, families);
-          if (!declarations) continue;
           if (rule.selector.length > 2048) continue;
           const selectors = rule.selectors.flatMap(s => selectorsFor(s, bodyClasses));
           if (!selectors.length) continue;
-          const line = selectors.join(',') + '{' + declarations + '}';
-          outputBytes += line.length;
-          if (outputBytes > MB) return null;
-          css.push(line);
+          for (const [root, declarations] of [
+            [FONT_ROOT, faces.size && textRules(rule, families)],
+            [FORMAT_ROOT, formattingRules(rule)],
+          ]) {
+            if (!declarations) continue;
+            const line = selectors.map(s => root + s).join(',') + '{' + declarations + '}';
+            outputBytes += line.length;
+            if (outputBytes > MB) return null;
+            css.push(line);
+          }
         }
         cache.set(key, css.length ? sheets.push(css.join('\n')) - 1 : null);
       }
       if (cache.get(key) !== null) ids.push(cache.get(key));
     }
+    const body = elementStyle(documents.get(file).bodyStyle);
+    if (body) ids.push(sheets.push(FORMAT_ROOT + '{' + body + '}') - 1);
     byDoc.set(file, ids);
   }
-  if (!sheets.some(css => css.includes('font-family:BFBook'))) return null;
-  const chapters = Array.from({ length: count }, () => []);
+  const hasFonts = sheets.some(css => css.includes('font-family:BFBook'));
+  const chapters = content.map(() => []);
   for (const { chapter, file } of pieces) {
     for (const id of byDoc.get(file)) if (!chapters[chapter].includes(id)) chapters[chapter].push(id);
   }
-  return { fonts, resources: fontResources(zip, $opf, fonts, faces), sheets, chapters };
+  for (const [idx, chapter] of content.entries()) {
+    const inline = inlineFormatting(parts[idx], chapter.contentHtml);
+    if (inline && (outputBytes += inline.length) <= MB) chapters[idx].push(sheets.push(inline) - 1);
+  }
+  if (!hasFonts && !sheets.some(css => css.includes(FORMAT_ROOT))) return null;
+  return {
+    fonts: hasFonts ? fonts : {},
+    resources: hasFonts ? fontResources(zip, $opf, fonts, faces) : null,
+    sheets, chapters,
+  };
 }
 
 module.exports = { buildTypography };

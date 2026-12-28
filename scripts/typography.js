@@ -1,10 +1,9 @@
 #!/usr/bin/env node
-// Add publisher fonts to existing books. No database writes, no replacement
+// Add publisher typography and formatting to existing books. No database writes, no replacement
 // of the source EPUB or chapter HTML. Usage: node scripts/typography.js [slug ...]
 require('dotenv').config({ quiet: true });
 const fs = require('node:fs');
 const path = require('node:path');
-const AdmZip = require('adm-zip');
 const { db } = require('../src/db');
 const books = require('../src/books/service');
 const { parseEpub } = require('../src/epub/parse');
@@ -13,12 +12,12 @@ function backfill(id) {
   if (books.hasTypography(id)) return 'already installed';
   const file = path.join(books.bookDir(id), 'book.epub');
   if (!fs.existsSync(file)) return 'no source EPUB';
-  if (!new AdmZip(file).getEntries().some(entry => /\.(ttf|otf|woff2?)$/i.test(entry.entryName))) return 'no fonts';
   const { typography, chapters } = parseEpub(file);
-  if (!typography) return 'no usable typefaces';
+  if (!typography) return 'no supported formatting or fonts';
   if (chapters.length !== books.chapterCount(id)) return 'different chapter count';
   books.saveTypography(id, typography);
-  return Object.keys(typography.fonts).length + ' font files installed';
+  const faces = Object.keys(typography.fonts).length;
+  return faces ? faces + ' font files installed' : 'formatting installed';
 }
 
 if (require.main === module) {

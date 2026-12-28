@@ -67,4 +67,15 @@ function writeTypesetEpub(serif = Buffer.from('OTTOserif'), script = Buffer.from
   return file;
 }
 
-module.exports = { writeMadeUpEpub, writeTypesetEpub };
+function writeFormattedEpub(styles, content) {
+  const file = writeMadeUpEpub();
+  const zip = new AdmZip(file);
+  const chapter = 'OEBPS/book.xhtml';
+  const html = zip.readAsText(chapter).replace('</head>', '<style>' + styles + '</style></head>')
+    .replace('<p>One b.</p>', () => content);
+  zip.updateFile(chapter, Buffer.from(html));
+  zip.writeZip(file);
+  return file;
+}
+
+module.exports = { writeMadeUpEpub, writeTypesetEpub, writeFormattedEpub };

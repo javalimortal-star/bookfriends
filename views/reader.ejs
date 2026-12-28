@@ -93,7 +93,7 @@
 <div id="font-panel" class="font-panel" hidden>
   <div class="font-panel-label"><%= t('Font') %></div>
   <div class="font-grid">
-    <% if (bookStyles) { %>
+    <% if (hasBookFonts) { %>
       <button type="button" class="font-choice" data-font="publisher" data-typography-src="/media/book/<%= book.id %>/typography-v1.json"><%= t('Book fonts') %></button>
     <% } %>
     <button type="button" class="font-choice" data-font="opensans">Open Sans</button>
@@ -103,6 +103,13 @@
     <button type="button" class="font-choice" data-font="lato">Lato</button>
     <button type="button" class="font-choice" data-font="montserrat">Montserrat</button>
   </div>
+  <% if (hasBookLayout) { %>
+    <button type="button" class="font-panel-row layout-switch" id="book-layout" role="switch" aria-checked="true"
+            title="<%= t('Use the book’s indentation, spacing and alignment') %>">
+      <%= t('Original formatting') %>
+      <span class="layout-switch-track" aria-hidden="true"></span>
+    </button>
+  <% } %>
   <div class="font-panel-row">
     <span class="font-panel-label"><%= t('Text size') %></span>
     <div class="stepper">
@@ -114,8 +121,14 @@
   <div class="font-panel-row">
     <span class="font-panel-label"><%= t('Line height') %></span>
     <div class="stepper">
+      <% if (hasBookLayout && bookStyles.includes('--manual-leading')) { %>
+        <button type="button" id="lh-original" class="stepper-btn" hidden
+                aria-label="<%= t('Restore book line spacing') %>" title="<%= t('Restore book line spacing') %>">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg>
+        </button>
+      <% } %>
       <button type="button" id="lh-minus" class="stepper-btn" aria-label="<%= t('Tighter lines') %>">−</button>
-      <span id="lh-value" class="stepper-value">24</span>
+      <span id="lh-value" class="stepper-value" aria-live="polite">24</span>
       <button type="button" id="lh-plus" class="stepper-btn" aria-label="<%= t('Looser lines') %>">+</button>
     </div>
   </div>
@@ -165,6 +178,6 @@
 <%- include('partials/reader-highlights') %>
 <script src="/js/highlights.js?v=<%= assetVersion %>"></script>
 <script src="/js/share.js?v=<%= assetVersion %>"></script>
-<% if (bookStyles) { %><script src="/js/typography.js?v=<%= assetVersion %>"></script><% } %>
+<% if (hasBookFonts) { %><script src="/js/typography.js?v=<%= assetVersion %>"></script><% } %>
 <script src="/js/reader.js?v=<%= assetVersion %>"></script>
 <%- include('partials/footer') %>

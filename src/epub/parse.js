@@ -174,6 +174,7 @@ function sliceFile(fileXhtml, anchors) {
     lead: html(0, first),
     document: {
       bodyClasses: ($('body').attr('class') || '').split(/\s+/).filter(Boolean),
+      bodyStyle: { style: $('body').attr('style'), align: $('body').attr('align') },
       styles: $('head link[rel~="stylesheet"][href], head style').toArray().map(el =>
         el.tagName === 'link' ? { href: $(el).attr('href') } : { css: $(el).text() }),
     },
@@ -366,7 +367,7 @@ function parseEpub(epubPath) {
 
   let typography = null;
   try {
-    typography = buildTypography(zip, $opf, manifest, opfDir, documents, pieces, chapters.length);
+    typography = buildTypography(zip, $opf, manifest, opfDir, documents, pieces, parts, chapters);
   } catch (err) {
     // A corrupt optional font or stylesheet must not prevent reading the book.
     console.warn('EPUB typography unavailable:', err.message);

@@ -24,17 +24,28 @@ function bookDir(bookId) {
 }
 
 const typographyFile = bookId => nodePath.join(bookDir(bookId), 'typography-v1.json');
-const stylesFile = bookId => nodePath.join(bookDir(bookId), 'chapter-styles-v1.json');
-const hasTypography = bookId => fs.existsSync(stylesFile(bookId)) && fs.existsSync(typographyFile(bookId));
+const stylesFile = bookId => nodePath.join(bookDir(bookId), 'chapter-styles-v2.json');
+
+function hasTypography(bookId) {
+  try {
+    const { sheets, chapters } = JSON.parse(fs.readFileSync(stylesFile(bookId), 'utf8'));
+    return Array.isArray(chapters) && Array.isArray(sheets) &&
+      (!sheets.some(css => css.includes('font-family:BFBook')) || fs.existsSync(typographyFile(bookId)));
+  } catch {
+    return false;
+  }
+}
 
 // Keep the small chapter index separate. A font used on one page (e.g. the
 // colophon) should not require downloading fonts on the other 1,400 pages.
 function chapterStyles(bookId, idx) {
-  if (!hasTypography(bookId)) return null;
+  // Existing shelves retain their fonts while the new index is built.
+  const file = fs.existsSync(stylesFile(bookId)) ? stylesFile(bookId) : nodePath.join(bookDir(bookId), 'chapter-styles-v1.json');
+  if (!fs.existsSync(file)) return null;
   try {
-    const { chapters, sheets } = JSON.parse(fs.readFileSync(stylesFile(bookId), 'utf8'));
+    const { chapters, sheets } = JSON.parse(fs.readFileSync(file, 'utf8'));
     const css = (chapters[idx] || []).map(i => sheets[i]).join('\n');
-    return css.includes('font-family:BFBook') ? css : null;
+    return css || null;
   } catch {
     return null;
   }
@@ -45,7 +56,9 @@ function chapterStyles(bookId, idx) {
 function saveTypography(bookId, typography) {
   if (!typography) return;
   const { resources, fonts, sheets, chapters } = typography;
-  for (const [target, data] of [[typographyFile(bookId), { resources, fonts }], [stylesFile(bookId), { sheets, chapters }]]) {
+  const files = [[stylesFile(bookId), { sheets, chapters }]];
+  if (resources) files.unshift([typographyFile(bookId), { resources, fonts }]);
+  for (const [target, data] of files) {
     const temp = target + '.' + process.pid;
     try {
       fs.writeFileSync(temp, JSON.stringify(data), { mode: 0o600 });

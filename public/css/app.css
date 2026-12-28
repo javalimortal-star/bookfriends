@@ -381,9 +381,21 @@ a:hover { text-decoration: underline; }
 .chapter-arrow.disabled { opacity: 0.35; pointer-events: none; }
 
 /* the reader's default size (reader.js DEFAULTS), so the page renders right before the script runs */
-.chapter-content { font-size: 20px; line-height: 24px; font-family: var(--reader-font, inherit); }
+.chapter-content { font-size: 20px; line-height: var(--reader-leading, 24px); font-family: var(--reader-font, inherit); }
+.chapter-content.book-layout { --book-inset: min(0.6em, 3vw); overflow-wrap: anywhere; }
+.chapter-content.book-layout * { --book-inset: min(4em, 18vw); }
+.chapter-content.book-layout, .chapter-content.book-layout * {
+  --book-margin-left: 0px;
+  --book-padding-left: 0px;
+}
+@media (max-width: 600px) {
+  .chapter-content.book-layout :is(h1,h2,h3) { --book-inset: 5%; }
+}
 .chapter-content.book-fonts { --book-size-limit: calc(var(--reader-size) * 1.4); overflow-wrap: anywhere; }
-.chapter-content.book-fonts :is(h1,h2,h3,h4,h5,h6) { line-height: 1.2; }
+.chapter-content :is(h1,h2,h3,h4,h5,h6) { line-height: 1.2; }
+/* Tight body spacing must not force two lines of a larger title to overlap. */
+.chapter-content.manual-leading { --manual-leading: max(1em, var(--reader-leading)); }
+.chapter-content.manual-leading :is(h1,h2,h3,h4,h5,h6) { --manual-leading: max(1.12em, var(--reader-leading)); }
 /* An inline flourish shares the baseline of the sentence around it.
    Decorative chapter headings have more room on a wide screen. */
 .chapter-content.book-fonts p :is(span,em,i,b,strong,a) { --book-size-limit: var(--reader-size); }
@@ -608,12 +620,26 @@ body.panel-open { overflow: hidden; }
 .font-choice[data-font="lato"] { font-family: "Lato", sans-serif; }
 .font-choice[data-font="montserrat"] { font-family: "Montserrat", sans-serif; }
 .font-panel-row { display: flex; align-items: center; justify-content: space-between; }
+.layout-switch {
+  padding: 0; min-height: 2.5rem; border: 0; cursor: pointer; gap: 0.5rem;
+  background: transparent; color: var(--text); font-size: 0.9rem; font-weight: 600;
+}
+.layout-switch-track {
+  display: flex; align-items: center; width: 2.55rem; height: 1.45rem; padding: 0.17rem;
+  border-radius: 999px; background: var(--muted); flex: none;
+}
+.layout-switch-track::after {
+  content: ''; width: 1.11rem; height: 1.11rem; border-radius: 50%; background: var(--surface);
+}
+.layout-switch[aria-checked="true"] .layout-switch-track { background: var(--accent); justify-content: flex-end; }
 .stepper { display: flex; align-items: center; gap: 0.6rem; }
 .stepper-btn {
   width: 30px; height: 30px; border-radius: 50%; border: 0; cursor: pointer;
   background: var(--surface-2); color: var(--text-strong); font-size: 1rem; line-height: 1;
 }
 .stepper-btn:hover { background: var(--accent); color: var(--on-accent); }
+#lh-original svg { display: block; margin: auto; }
+.stepper-btn:disabled { opacity: 0.45; cursor: default; background: var(--surface-2); color: var(--text); }
 .stepper-value { min-width: 2ch; text-align: center; color: var(--text-strong); font-weight: 700; }
 .contrast-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
 .contrast-btn {
@@ -1039,11 +1065,20 @@ html.theme-sepia body.high-contrast .chapter-content { color: #000; }
   background: var(--accent-soft); color: var(--text-strong);
   box-shadow: inset 0 -2px 0 var(--accent); border-radius: 3px; padding: 0 0.08em;
 }
-/* the paragraph a search result opened: a short flash that fades out */
-.chapter-content .search-target { border-radius: 6px; animation: search-target-flash 2.6s ease-out 0.3s both; }
+/* A shared paragraph or search result flashes without moving the text. */
+.chapter-content .search-target { position: relative; isolation: isolate; }
+.chapter-content .search-target::before {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  inset: -0.45rem; border-radius: 0.8rem;
+  animation: search-target-flash 2.6s ease-out 0.3s both;
+}
+/* Include hanging first lines, but never shade an adjacent line of verse. */
+.chapter-content.book-layout .search-target::before {
+  inset: 0 -0.15em 0 calc(-0.15em - var(--book-margin-left)); border-radius: 4px;
+}
 @keyframes search-target-flash {
-  from { background-color: var(--accent-soft); box-shadow: 0 0 0 0.45rem var(--accent-soft); }
-  to { background-color: transparent; box-shadow: 0 0 0 0.45rem transparent; }
+  from { background-color: var(--accent-soft); }
+  to { background-color: transparent; }
 }
 
 /* pill shown while a swipe is far enough to change chapter on release */

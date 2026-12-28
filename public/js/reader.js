@@ -863,7 +863,10 @@
   };
   // 20/24 px matches Wuxiaworld as the owner reads it; `v` marks settings saved since.
   var SETTINGS_VERSION = 2;
-  var DEFAULTS = { font: 'opensans', publisher: true, size: 20, lh: 24, contrast: 'normal', badges: true, theme: 'dark', v: SETTINGS_VERSION };
+  var DEFAULTS = {
+    font: 'opensans', publisher: true, layout: true, size: 20, lh: 24, manualLeading: false,
+    contrast: 'normal', badges: true, theme: 'dark', v: SETTINGS_VERSION,
+  };
   var OLD_DEFAULT_SIZE = 18;
   var OLD_DEFAULT_LH = 30;
 
@@ -887,6 +890,7 @@
       merged.lh = untouched ? DEFAULTS.lh : oldLh;
       merged.v = SETTINGS_VERSION;
     }
+    if (stored.manualLeading === undefined) merged.manualLeading = merged.lh !== DEFAULTS.lh;
     return merged;
   }
 
@@ -895,16 +899,30 @@
   var fontToggle = document.getElementById('font-toggle');
   var badgesToggle = document.getElementById('badges-toggle');
   var publisherButton = document.querySelector('[data-typography-src]');
+  var layoutSwitch = document.getElementById('book-layout');
   var loadingFonts;
+  var prose = paraNodes.find(function (p) { return p.textContent.length >= 80; }) || paraNodes[0] || article;
+  var lineValue = document.getElementById('lh-value');
+  var lineMinus = document.getElementById('lh-minus');
+  var linePlus = document.getElementById('lh-plus');
+  var restoreLeading = document.getElementById('lh-original');
+  if (R.bookStyles) {
+    var bookStyles = document.createElement('style');
+    bookStyles.textContent = R.bookStyles;
+    document.head.appendChild(bookStyles);
+  }
 
   function applySettings() {
     var publisher = !!(publisherButton && settings.publisher && window.loadBookFonts);
+    article.classList.toggle('book-layout', !!(layoutSwitch && settings.layout));
+    if (layoutSwitch) layoutSwitch.setAttribute('aria-checked', String(settings.layout));
     article.classList.toggle('book-fonts', publisher);
     article.style.setProperty('--reader-font', FONTS[settings.font] || FONTS.opensans);
     article.style.setProperty('--reader-size', settings.size + 'px');
-    article.style.setProperty('--reader-leading', settings.lh + 'px');
+    article.style.setProperty('--reader-leading', Math.max(settings.size, settings.lh) + 'px');
+    article.classList.toggle('manual-leading', settings.manualLeading);
     if (publisher && !loadingFonts) {
-      loadingFonts = window.loadBookFonts(publisherButton.dataset.typographySrc, R.bookStyles).then(function () {
+      loadingFonts = window.loadBookFonts(publisherButton.dataset.typographySrc).then(function () {
         if (jumpTarget) placeTarget();
       }).catch(function () {
         // Offline without the book's fonts, or an unsupported EPUB. Keep the
@@ -916,11 +934,16 @@
       });
     }
     article.style.fontSize = settings.size + 'px';
-    article.style.lineHeight = settings.lh + 'px';
     document.body.classList.toggle('badges-off', !settings.badges);
     document.body.classList.toggle('high-contrast', settings.contrast === 'high');
     document.getElementById('size-value').textContent = String(settings.size);
-    document.getElementById('lh-value').textContent = String(settings.lh);
+    // A publisher's line height is often a percentage. Display the effective
+    // line height of prose, not a chapter ornament or a fixed default.
+    var leading = settings.manualLeading ? Math.max(settings.size, settings.lh) : parseFloat(getComputedStyle(prose).lineHeight);
+    lineValue.textContent = String(Math.round(leading || settings.lh));
+    if (restoreLeading) restoreLeading.hidden = !settings.layout || !settings.manualLeading;
+    lineMinus.disabled = Number(lineValue.textContent) <= Math.max(20, settings.size);
+    linePlus.disabled = Number(lineValue.textContent) >= 44;
     document.querySelectorAll('.font-choice').forEach(function (btn) {
       var active = btn.getAttribute('data-font') === (publisher ? 'publisher' : settings.font);
       btn.classList.toggle('active', active);
@@ -945,6 +968,19 @@
   }
 
   badgesToggle.addEventListener('click', function () { update('badges', !settings.badges); });
+  if (layoutSwitch) layoutSwitch.addEventListener('click', function () {
+    // Changing the gaps above the reader can move a long chapter by whole
+    // screens. Preserve the top paragraph, including the part already read.
+    var anchor = paraNodes.length && paraNodes[currentPara()];
+    var before = anchor && anchor.getBoundingClientRect();
+    var edge = coveredTop();
+    update('layout', !settings.layout);
+    if (!before || before.bottom <= edge || before.top > edge + READ_LINE) return;
+    var after = anchor.getBoundingClientRect();
+    var fraction = Math.max(0, edge - before.top) / before.height;
+    window.scrollBy(0, after.top - before.top + fraction * (after.height - before.height));
+    lastScrollY = Math.max(0, window.scrollY);
+  });
 
   function toggleFontPanel(show) {
     fontPanel.hidden = !show;
@@ -971,8 +1007,18 @@
   });
   document.getElementById('size-minus').addEventListener('click', function () { update('size', Math.max(12, settings.size - 1)); });
   document.getElementById('size-plus').addEventListener('click', function () { update('size', Math.min(28, settings.size + 1)); });
-  document.getElementById('lh-minus').addEventListener('click', function () { update('lh', Math.max(20, settings.lh - 2)); });
-  document.getElementById('lh-plus').addEventListener('click', function () { update('lh', Math.min(44, settings.lh + 2)); });
+  function changeLeading(delta) {
+    settings.manualLeading = true;
+    var next = Number(lineValue.textContent) + delta;
+    update('lh', delta < 0 ? Math.max(20, settings.size, next) : Math.min(44, next));
+  }
+  if (restoreLeading) restoreLeading.addEventListener('click', function () {
+    settings.lh = DEFAULTS.lh;
+    update('manualLeading', false);
+    (linePlus.disabled ? lineMinus : linePlus).focus({ preventScroll: true });
+  });
+  lineMinus.addEventListener('click', function () { changeLeading(-2); });
+  linePlus.addEventListener('click', function () { changeLeading(2); });
   document.getElementById('contrast-normal').addEventListener('click', function () { update('contrast', 'normal'); });
   document.getElementById('contrast-high').addEventListener('click', function () { update('contrast', 'high'); });
   document.querySelectorAll('.theme-btn').forEach(function (btn) {

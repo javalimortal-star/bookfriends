@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const AdmZip = require('adm-zip');
 const { parseEpub } = require('../src/epub/parse');
-const { writeMadeUpEpub, writeTypesetEpub } = require('./made-up-epub');
+const { writeMadeUpEpub, writeTypesetEpub, writeFormattedEpub } = require('./made-up-epub');
 const { db, addUser } = require('./fresh-db');
 const books = require('../src/books/service');
 const bookmarks = require('../src/books/bookmarks');
@@ -115,5 +115,20 @@ test('upload and backfill produce identical book fonts without touching existing
   for (let i = 0; i < 10 && db.prepare('SELECT 1 FROM search_purge LIMIT 1').get(); i++) {
     await new Promise(resolve => setImmediate(resolve));
   }
+  await new Promise(resolve => setImmediate(resolve));
+});
+
+test('backfill also updates books that have paragraph styles but no embedded fonts', async (t) => {
+  const book = books.createBookFromEpub(fixture(t, writeMadeUpEpub), addUser('layout@example.com', 'owner'));
+  const styled = fixture(t, () => writeFormattedEpub('p { text-indent: 1.5em; text-align: justify }', '<p>One b.</p>'));
+  fs.copyFileSync(styled, path.join(books.bookDir(book.id), 'book.epub'));
+  const before = books.getChapter(book.id, 1);
+  backfill(book.id);
+  assert.match(books.chapterStyles(book.id, 1), /text-align:justify/);
+  assert.equal(fs.existsSync(books.typographyFile(book.id)), false);
+  assert.deepEqual(books.getChapter(book.id, 1), before);
+  assert.equal(backfill(book.id), 'already installed');
+  books.deleteBook(book.id);
+  await new Promise(resolve => setImmediate(resolve));
   await new Promise(resolve => setImmediate(resolve));
 });

@@ -81,6 +81,11 @@ module.exports = async function typography({ browser, srv, seed, check, shot }) 
     await page.reload();
     check(await page.locator('.lead').evaluate(el => getComputedStyle(el).fontFamily.includes('Source Serif')) &&
       !await page.locator('#book-typography').count(), 'fonts: the chosen alternative survives a reload');
+    const keepsLayout = () => page.locator('.first').evaluate(el => {
+      const style = getComputedStyle(el);
+      return style.textIndent === '21px' && style.textAlign === 'justify' && style.lineHeight === '26px';
+    });
+    check(await keepsLayout(), 'fonts: switching typefaces preserves the book layout and manual line spacing');
     await page.click('#font-toggle');
     await page.click('[data-font="publisher"]');
     check((await renderedFonts(page))['.lead'][0] === script, 'fonts: restoring publisher fonts takes effect immediately');
@@ -90,6 +95,7 @@ module.exports = async function typography({ browser, srv, seed, check, shot }) 
     const offline = await renderedFonts(page);
     check(await page.evaluate(() => window.__BF_SAVED_COPY__) && offline['.lead'][0] === script,
       'fonts: the saved chapter uses the book fonts offline');
+    check(await keepsLayout(), 'fonts: the saved chapter retains its alignment and indent offline');
     check(!errors.length, 'fonts: no browser errors ' + errors.join(', '));
   } finally {
     await ctx.close();
@@ -104,6 +110,8 @@ module.exports = async function typography({ browser, srv, seed, check, shot }) 
     await page.waitForSelector('[data-font="publisher"]', { state: 'detached' });
     check(await page.locator('.first .lead').isVisible() && await page.locator('[data-font=opensans]').getAttribute('aria-pressed') === 'true',
       'fonts: when the font pack is unavailable the chapter remains readable');
+    check(await page.locator('.first').evaluate(el => getComputedStyle(el).textIndent === '20px'),
+      'fonts: the original indent remains available when fonts cannot load');
     await page.evaluate(() => localStorage.setItem('bf-reader-settings', JSON.stringify({ v: 2, font: 'inter' })));
     await page.reload();
     check(await page.locator('.lead').evaluate(el => getComputedStyle(el).fontFamily.includes('Inter')) &&

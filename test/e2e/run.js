@@ -1,4 +1,4 @@
-// Browser tests: npm run e2e [section ...]  (sections: pages speed feed previews reader books layout notes share about backups offline typography community)
+// Browser tests: npm run e2e [section ...]  (sections: pages speed feed previews reader books layout notes share about backups offline typography formatting community)
 // A throwaway server and headless Chromium; screenshots go to $E2E_SHOTS if set.
 const fs = require('fs');
 const { spawnSync } = require('node:child_process');
@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const Database = require('better-sqlite3');
 const sharp = require('sharp');
 const lib = require('./lib');
-const { writeMadeUpEpub } = require('../made-up-epub');
+const { writeMadeUpEpub, writeFormattedEpub } = require('../made-up-epub');
 
 const check = lib.checker();
 const SHOTS = process.env.E2E_SHOTS;
@@ -421,6 +421,118 @@ const sections = {
 
   async typography() {
     await require('./typography')({ browser, srv, seed, check, shot });
+  },
+
+  async formatting() {
+    const { ctx, page } = await context({ ...lib.SMALL_PHONE, locale: 'pt-BR' });
+    try {
+      await page.route('https://fonts.**', route => route.abort());
+      await page.goto(srv.url + '/book/' + seed.pub + '/3?peek=1');
+      // Dracula has no embedded fonts. The EPUB specifies justified prose,
+      // 1em first lines and 0.25em gaps, except for the centered byline.
+      const paragraph = page.locator('#chapter-content p[data-p="2"]');
+      const style = await paragraph.evaluate(el => {
+        const s = getComputedStyle(el);
+        return [s.textAlign, s.textIndent, s.marginTop, s.marginBottom].join(' ');
+      });
+      check(style === 'justify 20px 5px 5px' && await page.locator('#chapter-content p.c').first().evaluate(el =>
+        getComputedStyle(el).textAlign === 'center' && parseFloat(getComputedStyle(el).textIndent) === 0),
+      'formatting: an EPUB without fonts retains indentation, spacing and alignment (' + style + ')');
+
+      const file = writeFormattedEpub(`
+        p { line-height: 130% }
+        h2 { line-height: 1.2 }
+        .verse { text-indent: -1em; margin: .5em 0 0 2em; padding: 0 6pt; text-align: left }
+        .credit { text-align: right; margin: 0; text-indent: 15pt }
+        .plain { text-indent: 3%; margin-top: 4px; padding-bottom: 1rem }
+        blockquote > p:first-child { text-indent: 0; text-align: center }
+        blockquote p + p { text-indent: 1.25em; margin: 0 }
+      `, `<p class="verse">A verse with hanging indentation.</p><p class="credit">The poet</p><p class="plain">Prose</p>
+          <h2 align="center">A heading long enough to wrap on a phone</h2>
+          <p class="letter" style="text-align:right; text-indent: 0; margin: 1.5em 0 0; position:fixed; color:transparent; display:none">Signed</p>
+          <blockquote><p>Opening line</p><p>Continuation</p></blockquote>`);
+      const form = new FormData();
+      form.append('epub', new Blob([fs.readFileSync(file)]), 'formatted.epub');
+      fs.rmSync(path.dirname(file), { recursive: true, force: true });
+      const upload = await seed.owner.post('/upload', { body: form });
+      const book = upload.headers.get('location').replace(/\/0$/, '');
+      await seed.owner.post(book + '/visibility');
+      await page.goto(srv.url + book + '/1?peek=1&p=1');
+      const shared = page.locator('#chapter-content .verse');
+      const verse = await shared.evaluate(el => {
+        const s = getComputedStyle(el);
+        return [s.textIndent, s.marginTop, s.marginRight, s.marginBottom, s.marginLeft, s.paddingLeft, s.paddingRight].join(' ');
+      });
+      check(verse === '-20px 10px 0px 0px 40px 8px 8px' &&
+        await page.locator('.credit').evaluate(el => getComputedStyle(el).textIndent === '20px' && getComputedStyle(el).textAlign === 'right') &&
+        await page.locator('.plain').evaluate(el => getComputedStyle(el).textIndent === '3%' && getComputedStyle(el).marginTop === '4px'),
+      'formatting: hanging verse, shorthand margins, points and percentage indents (' + verse + ')');
+      check(await shared.evaluate(el => {
+        const flash = getComputedStyle(el, '::before');
+        return parseFloat(flash.left) <= parseFloat(getComputedStyle(el).textIndent) &&
+          flash.top === '0px' && flash.bottom === '0px';
+      }), 'formatting: the shared verse highlight includes the hanging indent and stops at the next line');
+      check(await page.locator('#chapter-content h2').evaluate(el => getComputedStyle(el).textAlign === 'center') &&
+        await page.locator('#chapter-content .letter').evaluate(el => {
+          const s = getComputedStyle(el);
+          return !el.hasAttribute('style') && s.textAlign === 'right' && s.marginTop === '30px' &&
+            s.position === 'static' && s.display === 'block' && s.color === getComputedStyle(el.parentElement).color;
+        }), 'formatting: inline alignment and spacing survive without unsafe book styles');
+      check(await page.locator('#chapter-content blockquote p').evaluateAll(ps =>
+        getComputedStyle(ps[0]).textAlign === 'center' && getComputedStyle(ps[1]).textIndent === '25px'),
+      'formatting: a quotation can give its first and following paragraphs different indents');
+      await page.click('#font-toggle');
+      const leading = async () => page.locator('.plain').first().evaluate(el => getComputedStyle(el).lineHeight);
+      const automatic = await leading() === '26px' && await page.textContent('#lh-value') === '26';
+      await page.click('#lh-plus');
+      const custom = await leading() === '28px';
+      await page.reload();
+      const restored = await leading() === '28px';
+      await page.click('#font-toggle');
+      await page.click('[data-theme="sepia"]');
+      await page.getByRole('button', { name: 'Restaurar espaçamento do livro' }).click({ timeout: 2000 });
+      check(await leading() === '26px' && await page.locator('html.theme-sepia').count() === 1,
+        'formatting: restore book spacing alone without losing the reading theme');
+      await page.click('#lh-plus');
+      await page.click('#font-reset');
+      check(automatic && custom && restored && await leading() === '26px',
+        'formatting: line spacing starts at the EPUB ratio, respects manual choices and resets to the original');
+      const layout = page.getByRole('switch', { name: 'Formatação original' });
+      await page.click('[data-font="inter"]');
+      const keepsLayout = await page.locator('.verse').evaluate(el =>
+        getComputedStyle(el).textIndent === '-20px' && getComputedStyle(el).fontFamily.includes('Inter'));
+      await layout.click({ timeout: 2000 });
+      await page.reload();
+      const standard = await page.locator('.verse').evaluate(el => {
+        const s = getComputedStyle(el);
+        return s.textIndent === '0px' && s.marginTop === '25px' && s.lineHeight === '24px';
+      });
+      await page.click('#font-toggle');
+      await layout.click();
+      check(keepsLayout && standard && await layout.isChecked() && await leading() === '26px',
+        'formatting: the accessible switch is independent of font choice and persists over reloads');
+      await page.evaluate(() => localStorage.setItem('bf-reader-settings', JSON.stringify({ v: 2, size: 28, lh: 20 })));
+      await page.reload();
+      check(await page.locator('#chapter-content h2').evaluate(el => {
+        const s = getComputedStyle(el);
+        return parseFloat(s.lineHeight) >= parseFloat(s.fontSize);
+      }) && parseFloat(await leading()) >= 28, 'formatting: large text and tight manual spacing do not overlap');
+      await page.click('#font-toggle');
+      await page.click('#font-reset');
+
+      await page.goto(srv.url + '/book/' + seed.pub + '/3?peek=1&p=16');
+      // A reader without native scroll anchoring must keep the same paragraph.
+      await page.addStyleTag({ content: 'html { overflow-anchor: none }' });
+      const target = page.locator('#chapter-content [data-p="16"]');
+      const top = () => target.evaluate(el => el.getBoundingClientRect().top);
+      const before = await top();
+      await page.click('#font-toggle');
+      await layout.click();
+      const after = await top();
+      check(Math.abs(before - after) < 3, 'formatting: toggle keeps a shared paragraph in view (' + before + ' → ' + after + ')');
+    } finally {
+      await ctx.close();
+    }
   },
 };
 

@@ -12,7 +12,7 @@
     return new Blob([bytes]);
   }
 
-  window.loadBookFonts = async function (url, css) {
+  window.loadBookFonts = async function (url) {
     const [data, { EPUB }] = await Promise.all([
       fetch(url).then(response => {
         if (!response.ok) throw new Error('Book fonts unavailable');
@@ -36,7 +36,7 @@
       const faces = doc.querySelector('style').textContent;
       if (!faces.includes('url("blob:') || /url\((?!"blob:)/.test(faces)) throw new Error('Unresolved book font');
       style.id = 'book-typography';
-      style.textContent = faces + '\n' + css;
+      style.textContent = faces;
       document.head.appendChild(style);
       // Re-anchor a bookmark only once both layout and the fonts have settled.
       await new Promise(resolve => requestAnimationFrame(resolve));
